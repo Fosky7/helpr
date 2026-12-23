@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "interface": "react-native",
+  "expoSdk": 58,
+  "backend": "shared-with-website",
+  "backendModule": "lib/backend.ts",
+  "deviceModules": {
+    "lib/device/camera.ts": "expo-image-picker",
+    "lib/device/location.ts": "expo-location",
+    "lib/device/notifications.ts": "expo-notifications",
+    "lib/device/biometrics.ts": "expo-local-authentication"
+  }
+}

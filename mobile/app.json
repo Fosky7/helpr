@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Helpr",
+    "slug": "helpr",
+    "scheme": "helpr",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.krossbuild.app28c08115f58e411384c7dc762db85150"
+    },
+    "android": {
+      "package": "com.krossbuild.app28c08115f58e411384c7dc762db85150"
+    },
+    "plugins": ["expo-router", "expo-secure-store"]
+  }
+}
