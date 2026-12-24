@@ -10,6 +10,7 @@
 
 import { requireBackend } from "@/lib/backend";
 import { formatNaira } from "@/lib/money";
+import { readErrorText, reportFailure, reportNetworkReachable } from "@/lib/network";
 
 export type ContributionStatus =
   | "initiated"
@@ -257,13 +258,38 @@ function toEvent(row: EventRow): ContributionEvent {
   };
 }
 
-/** The signed-in donor's contributions, newest first. */
-export async function listMyContributions(
-  limit = 60,
-): Promise<{ items: ActivityContribution[]; error: string | null }> {
+/** What an activity read actually produced, so a screen never guesses. */
+export type ActivityState = "signed-out" | "ready" | "error";
+
+export interface ActivityResult {
+  /** "signed-out" → ask to sign in, "ready" → possibly zero rows, "error" → retry. */
+  state: ActivityState;
+  items: ActivityContribution[];
+  error: string | null;
+}
+
+/** Guarantees newest-first order even if the server ordering changes. */
+function sortNewestFirst(items: ActivityContribution[]): ActivityContribution[] {
+  return [...items].sort((a, b) => {
+    const aTime = new Date(a.createdAt).getTime();
+    const bTime = new Date(b.createdAt).getTime();
+    const safeA = Number.isFinite(aTime) ? aTime : 0;
+    const safeB = Number.isFinite(bTime) ? bTime : 0;
+    return safeB - safeA;
+  });
+}
+
+/**
+ * Reads the signed-in donor's contributions with an explicit outcome.
+ *
+ * A failed read (permission, network, timeout) is reported as "error" and is
+ * never collapsed into an empty list. Only a genuine connectivity loss raises
+ * the offline banner: any other failure is reported as a failed read.
+ */
+export async function loadActivity(limit = 60): Promise<ActivityResult> {
   try {
     const userId = await currentUserId();
-    if (!userId) return { items: [], error: null };
+    if (!userId) return { state: "signed-out", items: [], error: null };
 
     const { data, error } = await requireBackend()
       .from("contributions")
@@ -272,27 +298,46 @@ export async function listMyContributions(
       .order("created_at", { ascending: false })
       .limit(limit);
 
-    if (error) return { items: [], error: messageOf(error) };
+    if (error) {
+      reportFailure(error);
+      return { state: "error", items: [], error: readErrorText(error) };
+    }
 
     const rows = (data ?? []) as unknown as ContributionRow[];
-    if (rows.length === 0) return { items: [], error: null };
+    if (rows.length === 0) {
+      reportNetworkReachable();
+      return { state: "ready", items: [], error: null };
+    }
 
     const [bills, references] = await Promise.all([
       loadBillSummaries(rows.map((row) => row.bill_request_id)),
       loadLatestReferences(rows.map((row) => row.id)),
     ]);
 
-    const items = rows.map((row) =>
-      toContribution(
-        row,
-        bills.get(row.bill_request_id) ?? null,
-        references.get(row.id) ?? null,
+    const items = sortNewestFirst(
+      rows.map((row) =>
+        toContribution(
+          row,
+          bills.get(row.bill_request_id) ?? null,
+          references.get(row.id) ?? null,
+        ),
       ),
     );
-    return { items, error: null };
+    reportNetworkReachable();
+    return { state: "ready", items, error: null };
   } catch (error) {
-    return { items: [], error: messageOf(error) };
+    reportFailure(error);
+    return { state: "error", items: [], error: readErrorText(error) };
   }
+}
+
+/** The signed-in donor's contributions, newest first. */
+export async function listMyContributions(
+  limit = 60,
+): Promise<{ items: ActivityContribution[]; error: string | null }> {
+  const result = await loadActivity(limit);
+  if (result.state === "error") return { items: [], error: result.error };
+  return { items: result.items, error: null };
 }
 
 /** One contribution with its payment attempts and full status history. */

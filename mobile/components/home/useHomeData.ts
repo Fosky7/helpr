@@ -24,6 +24,8 @@ export interface HomeSnapshot {
   followedBills: DiscoverRequest[];
   /** Up to two open bills that still need help, for the signed-out Home. */
   needsHelp: DiscoverRequest[];
+  /** True when the open-bills feed could not be read (never "none open"). */
+  feedFailed: boolean;
 }
 
 const EMPTY_SNAPSHOT: HomeSnapshot = {
@@ -34,6 +36,7 @@ const EMPTY_SNAPSHOT: HomeSnapshot = {
   closestPercent: 0,
   followedBills: [],
   needsHelp: [],
+  feedFailed: false,
 };
 
 /**
@@ -60,7 +63,7 @@ export function useHomeData() {
     const needsHelp = billsNeedingHelp(feed.requests, 2);
 
     if (!session) {
-      setSnapshot({ ...EMPTY_SNAPSHOT, needsHelp });
+      setSnapshot({ ...EMPTY_SNAPSHOT, needsHelp, feedFailed: Boolean(feed.error) });
       setError(feed.error);
       setLoading(false);
       return;
@@ -85,6 +88,7 @@ export function useHomeData() {
       closestPercent: closest.percent,
       followedBills: savedResult.requests.slice(0, 3),
       needsHelp,
+      feedFailed: Boolean(feed.error),
     });
     setError(
       feed.error ?? profileResult.error ?? contributionsResult.error ?? savedResult.error,

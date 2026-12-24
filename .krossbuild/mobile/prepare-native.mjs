@@ -158,6 +158,18 @@ expo.plugins = expo.plugins.filter((plugin) => {
   removedPlugins.push(name);
   return false;
 });
+// Packages the app does not name itself arrive at whatever version is newest that day,
+// and a newer one can need a later Expo release than this app has. Hold each to the
+// version this Expo release was built with, so a library update cannot break the build.
+const EXPO_MATCHED_VERSIONS = { 58: { 'react-native-worklets': '0.13.3', 'react-native-reanimated': '4.7.1' } };
+const expoRelease = Number((String(manifest.dependencies.expo || '').match(/(\d+)\./) || [])[1]);
+const heldPackages = [];
+for (const [name, version] of Object.entries(EXPO_MATCHED_VERSIONS[expoRelease] || {})) {
+  // A version the app names itself must agree with the held one, or the install is refused.
+  for (const group of ['dependencies', 'devDependencies']) if (manifest[group] && manifest[group][name]) manifest[group][name] = version;
+  manifest.overrides = { ...(manifest.overrides || {}), [name]: version };
+  heldPackages.push(name);
+}
 // 5. Preserve a supplied icon, otherwise use the app's own brand artwork.
 const icon = prepareIcon({ repo, app, expo, manifest, label });
 fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -174,4 +186,4 @@ if (!updateOnly) {
   fs.copyFileSync(path.join(tools, 'Fastfile.native'), path.join(tools, 'fastlane/Fastfile'));
 }
 if (removedPlugins.length) console.warn('Skipped unavailable native plugins: ' + removedPlugins.join(', '));
-console.log(JSON.stringify({ backend: sharedHost || 'none', features: used, icon, backendNotifications: !!expo.android.googleServicesFile, plugins: expo.plugins.map(pluginName), addedPackages, removedPlugins, updates: !!expo.updates }));
+console.log(JSON.stringify({ backend: sharedHost || 'none', features: used, icon, backendNotifications: !!expo.android.googleServicesFile, plugins: expo.plugins.map(pluginName), addedPackages, removedPlugins, heldPackages, updates: !!expo.updates }));
