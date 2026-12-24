@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "expo-router";
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Notice } from "@/components/ui/Notice";
+import { OfflineBanner } from "@/components/ui/OfflineBanner";
+import { Screen } from "@/components/ui/Screen";
+import { RequestCard } from "@/components/discover/RequestCard";
+import { resultFeedback, tapFeedback } from "@/lib/device/haptics";
+import { loadDiscoverFeed, toggleSavedRequest, type DiscoverRequest } from "@/lib/discover";
+import { setSavedInList, skipRequest } from "@/lib/requests";
+import { useSession } from "@/lib/session";
+import { radius, spacing, type as typeScale, usePalette } from "@/lib/theme";
+
+export default function DiscoverScreen() {
+  const palette = usePalette();
+  const router = useRouter();
+  const { session, accountsAvailable } = useSession();
+
+  const [requests, setRequests] = useState<DiscoverRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saveBusyId, setSaveBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const result = await loadDiscoverFeed();
+    setRequests(result.requests);
+    setError(result.error);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!accountsAvailable) {
+      setLoading(false);
+      return;
+    }
+    void load();
+  }, [accountsAvailable, load]);
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  async function toggleSave(request: DiscoverRequest) {
+    if (!session) {
+      router.push("/auth");
+      return;
+    }
+    setSaveBusyId(request.id);
+    const result = await toggleSavedRequest(request.id, !request.savedByMe);
+    setSaveBusyId(null);
+    resultFeedback(!result.error);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    const nextSaved = !request.savedByMe;
+    setRequests((current) => setSavedInList(current, request.id, nextSaved));
+  }
+
+  function skip(request: DiscoverRequest) {
+    tapFeedback();
+    setRequests((current) => skipRequest(current, request.id).requests);
+  }
+
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.headerTop}>
+        <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+          Discover
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="About Helpr and how it works"
+          hitSlop={8}
+          onPress={() => {
+            tapFeedback();
+            router.push("/welcome");
+          }}
+          style={[styles.welcomeChip, { backgroundColor: palette.sage, borderColor: palette.border }]}
+        >
+          <Text style={[styles.welcomeChipText, { color: palette.primary }]}>How it works</Text>
+        </Pressable>
+      </View>
+      <Text style={[styles.intro, { color: palette.muted }]}>
+        Verified bills from people who need a hand. Read the story before you give.
+      </Text>
+    </View>
+  );
+
+  if (!accountsAvailable) {
+    return (
+      <Screen>
+        {header}
+        <Notice text="This app has no backend yet. Approved bill requests appear here once it is connected." />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen scroll={false}>
+      <FlatList
+        data={requests}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={[styles.list, { backgroundColor: palette.background }]}
+        ListHeaderComponent={
+          <>
+            {header}
+            <OfflineBanner label="You are offline. The feed below may be out of date." />
+            {error ? <Notice text={error} tone="error" /> : null}
+            {loading ? <Notice text="Loading verified requests…" /> : null}
+          </>
+        }
+        renderItem={({ item }) => (
+          <RequestCard
+            request={item}
+            saveBusy={saveBusyId === item.id}
+            onViewDetails={() => router.push(`/bill/${item.id}`)}
+            onSupport={() => router.push(`/bill/${item.id}`)}
+            onSkip={() => skip(item)}
+            onToggleSave={() => void toggleSave(item)}
+          />
+        )}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListEmptyComponent={
+          loading ? undefined : (
+            <View style={[styles.emptyCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <EmptyState
+                icon="compass-outline"
+                title="No open requests right now"
+                message="Every approved bill has been fully funded or settled. Pull down to check again in a moment."
+                actionLabel="Refresh"
+                onAction={() => void refresh()}
+              />
+            </View>
+          )
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={palette.primary}
+            colors={[palette.primary]}
+          />
+        }
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xl },
+  header: { gap: spacing.xs },
+  headerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
+  welcomeChip: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+  welcomeChipText: { fontSize: 13, fontWeight: "700" },
+  title: { fontSize: typeScale.display, fontWeight: "700" },
+  intro: { fontSize: typeScale.body, lineHeight: 22 },
+  separator: { height: spacing.md },
+  emptyCard: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md },
+});
