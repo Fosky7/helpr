@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 
 const stop = (message) => { console.error(message); process.exit(1); };
 const config = JSON.parse(process.env.KROSS_CONFIG || '{}');
@@ -12,7 +13,11 @@ const response = await fetch(url);
 if (!response.ok) stop(`The published website version could not be downloaded (${response.status}). Start the build again.`);
 const body = Buffer.from(await response.arrayBuffer());
 if (createHash('sha256').update(body).digest('hex') !== config.sourceSha256) stop('The downloaded files are not the published website version. Nothing was built.');
-const files = JSON.parse(body.toString('utf8'));
+// The package arrives compressed; older handoffs sent it as plain text.
+const packed = body[0] === 0x1f && body[1] === 0x8b;
+let files;
+try { files = JSON.parse((packed ? gunzipSync(body) : body).toString('utf8')); }
+catch { stop('The published website version could not be opened. Start the build again.'); }
 if (!Array.isArray(files) || !files.length) stop('The published website version is empty. Deploy the website again, then rebuild.');
 
 const root = process.cwd();
