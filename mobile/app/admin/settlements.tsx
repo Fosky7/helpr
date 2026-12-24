@@ -176,7 +176,7 @@ export default function AdminSettlementsScreen() {
 
   if (checking) {
     return (
-      <Screen>
+      <Screen title="Settlements" back>
         <View style={styles.centered}>
           <ActivityIndicator color={palette.primary} />
           <Text style={[styles.muted, { color: palette.muted }]}>Checking your access…</Text>
@@ -187,52 +187,40 @@ export default function AdminSettlementsScreen() {
 
   if (!isAdmin) {
     return (
-      <Screen>
-        <View style={styles.headerRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={() => router.back()}
-            hitSlop={10}
-            style={[styles.back, { backgroundColor: palette.surface, borderColor: palette.border }]}
-          >
-            <Ionicons name="chevron-back" size={20} color={palette.text} />
-          </Pressable>
-          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-            Settlements
-          </Text>
+      <Screen title="Settlements" back>
+        <View style={styles.centered}>
+          <View style={[styles.emptyCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Ionicons name="lock-closed-outline" size={28} color={palette.muted} />
+            <Text style={[styles.emptyTitle, { color: palette.text }]}>Administrators only</Text>
+            <Text style={[styles.muted, { color: palette.muted }]}>
+              The Helpr team uses this area to pay verified bill issuers and record the transfer
+              evidence.
+            </Text>
+          </View>
+          <Notice text="Only Helpr administrators can review bill settlements." tone="error" />
+          <Button
+            label="Back to Home"
+            variant="secondary"
+            onPress={() => {
+              tapFeedback();
+              router.replace("/(tabs)");
+            }}
+          />
         </View>
-        <Notice text="Only Helpr administrators can review bill settlements." tone="error" />
       </Screen>
     );
   }
 
   return (
-    <Screen>
-      <View style={styles.headerRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => {
-            tapFeedback();
-            router.back();
-          }}
-          hitSlop={10}
-          style={[styles.back, { backgroundColor: palette.surface, borderColor: palette.border }]}
-        >
-          <Ionicons name="chevron-back" size={20} color={palette.text} />
-        </Pressable>
-        <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-          Settlements
-        </Text>
-      </View>
-
+    <Screen title="Settlements" back>
       <Text style={[styles.intro, { color: palette.muted }]}>
         Helpr only pays a verified bill issuer. A fully funded bill is not settled until the transfer
         is confirmed and evidence is attached.
       </Text>
 
-      {error ? <Notice text={error} tone="error" /> : null}
+      {error ? (
+        <Notice text={error} tone="error" actionLabel="Retry" onAction={() => void refresh()} />
+      ) : null}
       {actionMessage ? <Notice text={actionMessage} tone="error" /> : null}
 
       <View style={styles.filters}>
@@ -292,6 +280,15 @@ export default function AdminSettlementsScreen() {
               ? "No settlement has been opened yet. Start one below when a bill is fully funded."
               : `There are no ${filter.replace("_", " ")} settlements right now.`}
           </Text>
+          <Button
+            label="Refresh"
+            variant="secondary"
+            busy={loading}
+            onPress={() => {
+              tapFeedback();
+              void refresh();
+            }}
+          />
         </View>
       ) : (
         <View style={styles.list}>

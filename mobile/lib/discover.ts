@@ -9,6 +9,12 @@
  */
 
 import { requireBackend } from "@/lib/backend";
+import {
+  isPermissionFailure,
+  readErrorText,
+  reportFailure,
+  reportNetworkReachable,
+} from "@/lib/network";
 
 export type BillCategory =
   | "electricity"
@@ -88,13 +94,21 @@ const FEED_STATUSES = ["approved", "funding_in_progress"];
 /** The saved-requests table. */
 const SAVED_TABLE = "saved_bill_requests";
 
-function messageOf(error: unknown): string {
+function rawMessage(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) {
     const text = String((error as { message?: unknown }).message ?? "");
-    if (text.trim()) return text;
+    if (text.trim()) return text.trim();
   }
-  if (typeof error === "string" && error.trim()) return error;
-  return "Something went wrong. Check your connection and try again.";
+  if (typeof error === "string" && error.trim()) return error.trim();
+  return "";
+}
+
+function messageOf(error: unknown): string {
+  // A refused read is not something the reader can act on, so the raw database
+  // wording never reaches the interface; a network loss gets an offline hint.
+  if (isPermissionFailure(error)) return readErrorText(error);
+  const text = rawMessage(error);
+  return text || readErrorText(error);
 }
 
 type Row = Record<string, unknown>;
@@ -166,12 +180,12 @@ function toRequest(row: Row, saved: Set<string>, viewerId: string | null): Disco
     requesterName: str(row, "display_name", "requester_display_name", "first_name"),
     avatarUrl: str(row, "avatar_url", "requester_avatar_url", "profile_image_url"),
     category: asCategory(str(row, "category")),
-    summary: str(row, "summary", "short_description", "need_summary"),
+    summary: str(row, "summary", "short_description", "need_summary", "explanation"),
     providerName: str(row, "provider_name", "bill_issuer", "issuer", "service_provider"),
     targetKobo,
     fundedKobo,
     remainingKobo,
-    currency: "NGN",
+    currency: str(row, "currency") ?? "NGN",
     verificationStatus: str(row, "verification_status", "review_status") ?? "pending",
     status: str(row, "status") ?? "approved",
     state: str(row, "state", "city", "location"),
@@ -184,6 +198,11 @@ function toRequest(row: Row, saved: Set<string>, viewerId: string | null): Disco
 export interface DiscoverResult {
   requests: DiscoverRequest[];
   error: string | null;
+  /**
+   * The explicit outcome of the read. Screens must use this — never the length
+   * of `requests` — to tell a genuinely empty feed from a failed one.
+   */
+  status: "ok" | "error";
 }
 
 /**
@@ -202,7 +221,11 @@ export async function loadDiscoverFeed(limit = 30): Promise<DiscoverResult> {
       .order("created_at", { ascending: false })
       .limit(limit);
 
-    if (error) return { requests: [], error: messageOf(error) };
+    if (error) {
+      reportFailure(error);
+      return { requests: [], error: messageOf(error), status: "error" };
+    }
+    reportNetworkReachable();
 
     const saved = await savedIdsFor(viewerId);
     const rows = ((data ?? []) as Row[]).filter((row) => {
@@ -214,20 +237,25 @@ export async function loadDiscoverFeed(limit = 30): Promise<DiscoverResult> {
       .map((row) => toRequest(row, saved, viewerId))
       .filter((request) => request.id.length > 0 && request.remainingKobo > 0);
 
-    return { requests, error: null };
+    return { requests, error: null, status: "ok" };
   } catch (error) {
-    return { requests: [], error: messageOf(error) };
+    reportFailure(error);
+    return { requests: [], error: messageOf(error), status: "error" };
   }
 }
 
-/** One request's complete public details, plus whether I bookmarked it. */
-export async function loadBillRequest(id: string): Promise<{
+export interface BillResult {
   request: BillDetail | null;
   error: string | null;
-}> {
+  /** Explicit outcome: a failed read is never reported as a missing bill. */
+  status: "ok" | "error";
+}
+
+/** One request's complete public details, plus whether I bookmarked it. */
+export async function loadBillRequest(id: string): Promise<BillResult> {
   try {
     if (!/^[0-9a-fA-F-]{8,64}$/.test(id)) {
-      return { request: null, error: "That bill request link is not valid." };
+      return { request: null, error: "That bill request link is not valid.", status: "error" };
     }
 
     const db = requireBackend();
@@ -239,9 +267,13 @@ export async function loadBillRequest(id: string): Promise<{
       .eq("id", id)
       .maybeSingle();
 
-    if (error) return { request: null, error: messageOf(error) };
+    if (error) {
+      reportFailure(error);
+      return { request: null, error: messageOf(error), status: "error" };
+    }
+    reportNetworkReachable();
     if (!data) {
-      return { request: null, error: "This bill request is no longer available." };
+      return { request: null, error: "This bill request is no longer available.", status: "error" };
     }
 
     const row = data as Row;
@@ -262,9 +294,11 @@ export async function loadBillRequest(id: string): Promise<{
         isMine: viewerId !== null && ownerId === viewerId,
       },
       error: null,
+      status: "ok",
     };
   } catch (error) {
-    return { request: null, error: messageOf(error) };
+    reportFailure(error);
+    return { request: null, error: messageOf(error), status: "error" };
   }
 }
 
@@ -273,7 +307,7 @@ export async function loadSavedRequests(): Promise<DiscoverResult> {
   try {
     const viewerId = await currentUserId();
     if (!viewerId) {
-      return { requests: [], error: "Sign in to see the requests you saved." };
+      return { requests: [], error: "Sign in to see the requests you saved.", status: "error" };
     }
 
     const db = requireBackend();
@@ -283,16 +317,22 @@ export async function loadSavedRequests(): Promise<DiscoverResult> {
       .eq("user_id", viewerId)
       .order("created_at", { ascending: false });
 
-    if (error) return { requests: [], error: messageOf(error) };
+    if (error) {
+      reportFailure(error);
+      return { requests: [], error: messageOf(error), status: "error" };
+    }
 
     const ids = ((data ?? []) as Row[])
       .map((row) => str(row, "bill_request_id"))
       .filter((value): value is string => value !== null);
 
-    if (ids.length === 0) return { requests: [], error: null };
+    if (ids.length === 0) return { requests: [], error: null, status: "ok" };
 
     const bills = await db.from("bill_requests").select("*").in("id", ids);
-    if (bills.error) return { requests: [], error: messageOf(bills.error) };
+    if (bills.error) {
+      reportFailure(bills.error);
+      return { requests: [], error: messageOf(bills.error), status: "error" };
+    }
 
     const saved = new Set(ids);
     const byId = new Map<string, DiscoverRequest>();
@@ -306,9 +346,9 @@ export async function loadSavedRequests(): Promise<DiscoverResult> {
       .map((billId) => byId.get(billId))
       .filter((request): request is DiscoverRequest => request !== undefined);
 
-    return { requests, error: null };
+    return { requests, error: null, status: "ok" };
   } catch (error) {
-    return { requests: [], error: messageOf(error) };
+    return { requests: [], error: messageOf(error), status: "error" };
   }
 }
 
@@ -321,12 +361,24 @@ export async function toggleSavedRequest(
     const viewerId = await currentUserId();
     if (!viewerId) return { error: "Sign in to save requests for later." };
 
+    if (!/^[0-9a-fA-F-]{8,64}$/.test(billRequestId)) {
+      return { error: "That bill request link is not valid." };
+    }
+
     const db = requireBackend();
     if (shouldSave) {
-      const { error } = await db
+      const { data, error } = await db
         .from(SAVED_TABLE)
-        .upsert({ user_id: viewerId, bill_request_id: billRequestId }, { onConflict: "user_id,bill_request_id" });
-      return { error: error ? messageOf(error) : null };
+        .upsert(
+          { user_id: viewerId, bill_request_id: billRequestId },
+          { onConflict: "user_id,bill_request_id" },
+        )
+        .select("bill_request_id");
+      if (error) return { error: messageOf(error) };
+      const saved = ((data ?? []) as Row[]).some(
+        (row) => str(row, "bill_request_id") === billRequestId,
+      );
+      return { error: saved ? null : "We could not save that request. Please try again." };
     }
 
     const { error } = await db

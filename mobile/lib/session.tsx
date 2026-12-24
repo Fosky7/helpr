@@ -26,11 +26,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!backend) return;
     let active = true;
-    backend.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      setLoading(false);
-    });
+    backend.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setSession(data.session);
+      })
+      .catch(() => {
+        // An unreadable saved session behaves as "signed out"; the loader must
+        // never stay stuck, otherwise the feed would never be requested.
+        if (!active) return;
+        setSession(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     const { data: listener } = backend.auth.onAuthStateChange((_event, next) => setSession(next));
     // Keep the session fresh only while the app is open.
     const appState = AppState.addEventListener("change", (state) => {

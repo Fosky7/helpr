@@ -138,6 +138,41 @@ export function contributeRouteFor(link: CheckoutLink): string {
   return `/contribute${query ? `?${query}` : ""}`;
 }
 
+/**
+ * Every in-app destination, in one place, so any screen that offers a way
+ * forward points at exactly the same route. Nothing here carries state: a
+ * route only opens a screen, and the screen re-reads what is true from the
+ * server.
+ */
+export const APP_ROUTES = {
+  home: "/",
+  welcome: "/welcome",
+  auth: "/auth",
+  discover: "/(tabs)/discover",
+  saved: "/(tabs)/saved",
+  activity: "/(tabs)/activity",
+  bills: "/(tabs)/bills",
+  account: "/(tabs)/account",
+  notifications: "/notifications",
+  settings: "/settings",
+  verify: "/verify",
+  contribute: "/contribute",
+  settlements: "/admin/settlements",
+} as const;
+
+/** The legal documents the app ships with. */
+const LEGAL_DOCS = ["terms", "privacy"] as const;
+
+/** A legal document screen, e.g. /legal/terms. */
+export function legalRoute(doc: (typeof LEGAL_DOCS)[number] = "terms"): string {
+  return `/legal/${doc}`;
+}
+
+/** The detail screen for one bill request. */
+export function billDetailRoute(billRequestId: string): string {
+  return `/bills/${billRequestId.trim()}`;
+}
+
 /** Subscribes to incoming links while the app is open. */
 export function listenForCheckoutLinks(onLink: (link: CheckoutLink, url: string) => void): () => void {
   const subscription = Linking.addEventListener("url", ({ url }) => {

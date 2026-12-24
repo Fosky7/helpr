@@ -11,12 +11,19 @@ export interface EmptyStateProps {
   /** One calm sentence explaining what to do next. */
   message: string;
   icon?: IconName;
+  /**
+   * "empty" is a successful read with zero rows; "error" is a failed read the
+   * reader can retry. The two must stay visually and semantically distinct.
+   */
+  tone?: "empty" | "error";
   /** Optional primary action. */
   actionLabel?: string;
   onAction?: () => void;
   /** Optional quieter secondary action. */
   secondaryLabel?: string;
   onSecondary?: () => void;
+  /** Stable handle for a screen that renders this panel. */
+  testID?: string;
 }
 
 /**
@@ -27,13 +34,18 @@ export interface EmptyStateProps {
 export function EmptyState({
   title,
   message,
-  icon = "leaf-outline",
+  icon,
+  tone = "empty",
   actionLabel,
   onAction,
   secondaryLabel,
   onSecondary,
+  testID,
 }: EmptyStateProps) {
   const palette = usePalette();
+  const isError = tone === "error";
+  const resolvedIcon: IconName = icon ?? (isError ? "alert-circle-outline" : "leaf-outline");
+  const accent = isError ? palette.danger : palette.muted;
 
   function handlePrimary() {
     tapFeedback();
@@ -46,14 +58,31 @@ export function EmptyState({
   }
 
   return (
-    <View style={[styles.wrap, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <View style={[styles.iconRing, { backgroundColor: palette.background, borderColor: palette.border }]}>
-        <Ionicons name={icon} size={28} color={palette.muted} />
+    <View
+      testID={testID}
+      accessibilityRole={isError ? "alert" : undefined}
+      style={[
+        styles.wrap,
+        { backgroundColor: palette.surface, borderColor: isError ? accent : palette.border },
+      ]}
+    >
+      <View
+        style={[
+          styles.iconRing,
+          { backgroundColor: palette.background, borderColor: isError ? accent : palette.border },
+        ]}
+      >
+        <Ionicons name={resolvedIcon} size={28} color={accent} />
       </View>
-      <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.title, { color: isError ? palette.danger : palette.text }]}
+      >
         {title}
       </Text>
-      <Text style={[styles.message, { color: palette.muted }]}>{message}</Text>
+      <Text style={[styles.message, { color: isError ? palette.danger : palette.muted }]}>
+        {message}
+      </Text>
 
       {actionLabel && onAction ? (
         <Pressable
