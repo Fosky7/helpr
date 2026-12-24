@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { checkConnection, useNetworkStatus } from "@/lib/network";
+import { checkConnection, useIsOffline } from "@/lib/network";
 import { radius, spacing, usePalette } from "@/lib/theme";
 
 /**
@@ -9,9 +10,22 @@ import { radius, spacing, usePalette } from "@/lib/theme";
  */
 export function OfflineBanner({ label }: { label?: string }) {
   const palette = usePalette();
-  const status = useNetworkStatus();
+  const [checking, setChecking] = useState(false);
+  // Only a confirmed loss of connectivity shows the banner. A refused read
+  // (permission or database error) never counts as being offline.
+  const offline = useIsOffline();
 
-  if (status !== "offline") return null;
+  if (!offline) return null;
+
+  const recheck = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      await checkConnection(true);
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <View
@@ -26,11 +40,15 @@ export function OfflineBanner({ label }: { label?: string }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Check connection again"
+        accessibilityState={{ disabled: checking }}
+        disabled={checking}
         hitSlop={10}
-        onPress={() => void checkConnection()}
+        onPress={() => void recheck()}
         style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
       >
-        <Text style={[styles.retryText, { color: palette.primary }]}>Retry</Text>
+        <Text style={[styles.retryText, { color: palette.primary }]}>
+          {checking ? "Checking…" : "Retry"}
+        </Text>
       </Pressable>
     </View>
   );

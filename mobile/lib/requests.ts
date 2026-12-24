@@ -7,6 +7,7 @@
  * calm, dignified card a donor sees, and keep the skip / undo deck coherent.
  */
 
+import { requireBackend } from "@/lib/backend";
 import {
   CATEGORY_LABELS,
   requestStatusLabel,
@@ -15,6 +16,11 @@ import {
   type DiscoverRequest,
 } from "@/lib/discover";
 import { formatNaira, fundingPercent } from "@/lib/money";
+import {
+  isPermissionFailure,
+  reportFailure,
+  reportNetworkReachable,
+} from "@/lib/network";
 
 /** Requests in these statuses may still receive help. */
 const OPEN_STATUSES = ["approved", "funding_in_progress"];
@@ -191,4 +197,176 @@ export function replaceInList(
   updated: DiscoverRequest,
 ): DiscoverRequest[] {
   return requests.map((item) => (item.id === updated.id ? updated : item));
+}
+
+/* --------------------------------------------------------------------------
+ * My Bills: the signed-in account's own submitted bill requests.
+ * ------------------------------------------------------------------------ */
+
+/** A read that never settles must not leave the screen spinning forever. */
+const MY_BILLS_TIMEOUT_MS = 15_000;
+
+/** The columns the requester's own rows expose (never evidence or contacts). */
+const MY_BILLS_COLUMNS =
+  "id, requester_id, display_name, category, amount_kobo, currency, issuer_name, explanation, due_date, status, submitted_at, created_at";
+
+class MyBillsTimeoutError extends Error {}
+
+/** Rejects a stalled lookup so the screen can offer a retry instead of hanging. */
+function withLookupTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new MyBillsTimeoutError("My Bills lookup timed out."));
+    }, ms);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (reason) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(reason);
+      },
+    );
+  });
+}
+
+/** The explicit outcome of a My Bills read. Never infer it from row count. */
+export interface MyBillsResult {
+  requests: DiscoverRequest[];
+  error: string | null;
+  status: "ok" | "error";
+  /** True when nobody is signed in, so nothing was looked up. */
+  signedOut: boolean;
+}
+
+const MY_BILLS_TIMEOUT_TEXT =
+  "Your bills took too long to load. Check your connection and try again.";
+const MY_BILLS_FAILED_TEXT = "We could not load your bills right now. Please try again.";
+const MY_BILLS_REFUSED_TEXT =
+  "We could not open your bills with this account. Sign in again, then retry.";
+
+function myBillsErrorText(error: unknown): string {
+  if (error instanceof MyBillsTimeoutError) return MY_BILLS_TIMEOUT_TEXT;
+  if (isPermissionFailure(error)) return MY_BILLS_REFUSED_TEXT;
+  return MY_BILLS_FAILED_TEXT;
+}
+
+/** Reads a trimmed string, or null. */
+function ownText(row: Record<string, unknown>, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const value = row[key];
+    if (typeof value === "string" && value.trim().length > 0) return value.trim();
+  }
+  return null;
+}
+
+/** Reads an integer (kobo), or 0. */
+function ownInt(row: Record<string, unknown>, ...keys: string[]): number {
+  for (const key of keys) {
+    const value = row[key];
+    const numeric = typeof value === "number" ? value : Number(value);
+    if (Number.isFinite(numeric)) return Math.trunc(numeric);
+  }
+  return 0;
+}
+
+function ownCategory(value: string | null): BillCategory {
+  return value && value in CATEGORY_LABELS ? (value as BillCategory) : "other";
+}
+
+/** Shapes one of my own rows into the same card model Discover uses. */
+function myBillFromRow(row: Record<string, unknown>): DiscoverRequest {
+  const targetKobo = Math.max(0, ownInt(row, "amount_kobo"));
+  const fundedKobo = Math.max(0, ownInt(row, "funded_kobo"));
+  const remainingKobo = Math.max(0, targetKobo - fundedKobo);
+  return {
+    id: ownText(row, "id") ?? "",
+    requesterName: ownText(row, "display_name"),
+    avatarUrl: null,
+    category: ownCategory(ownText(row, "category")),
+    summary: ownText(row, "explanation", "summary"),
+    providerName: ownText(row, "issuer_name", "provider_name"),
+    targetKobo,
+    fundedKobo,
+    remainingKobo,
+    currency: ownText(row, "currency") ?? "NGN",
+    verificationStatus: ownText(row, "verification_status", "review_status") ?? "submitted",
+    status: ownText(row, "status") ?? "submitted",
+    state: ownText(row, "state"),
+    dueDate: ownText(row, "due_date"),
+    submittedAt: ownText(row, "submitted_at", "created_at"),
+    savedByMe: false,
+  };
+}
+
+/**
+ * The signed-in account's own submitted bill requests, newest first.
+ *
+ * A refused, failed or timed-out read always returns `status: "error"` with a
+ * message — never an empty list — so the screen can show a retryable error
+ * instead of pretending the account has submitted nothing.
+ */
+export async function loadMyBills(limit = 40): Promise<MyBillsResult> {
+  try {
+    const db = requireBackend();
+    const auth = await withLookupTimeout(db.auth.getUser(), MY_BILLS_TIMEOUT_MS);
+    if (auth.error) {
+      reportFailure(auth.error);
+      return {
+        requests: [],
+        error: myBillsErrorText(auth.error),
+        status: "error",
+        signedOut: false,
+      };
+    }
+
+    const viewerId = auth.data.user?.id ?? null;
+    if (!viewerId) {
+      return { requests: [], error: null, status: "ok", signedOut: true };
+    }
+
+    const { data, error } = await withLookupTimeout(
+      (async () =>
+        db
+          .from("bill_requests")
+          .select(MY_BILLS_COLUMNS)
+          .eq("requester_id", viewerId)
+          .order("created_at", { ascending: false })
+          .limit(limit))(),
+      MY_BILLS_TIMEOUT_MS,
+    );
+
+    if (error) {
+      reportFailure(error);
+      return {
+        requests: [],
+        error: myBillsErrorText(error),
+        status: "error",
+        signedOut: false,
+      };
+    }
+    reportNetworkReachable();
+
+    const requests = ((data ?? []) as Record<string, unknown>[])
+      .map(myBillFromRow)
+      .filter((request) => request.id.length > 0);
+
+    return { requests, error: null, status: "ok", signedOut: false };
+  } catch (error) {
+    reportFailure(error);
+    return {
+      requests: [],
+      error: myBillsErrorText(error),
+      status: "error",
+      signedOut: false,
+    };
+  }
 }

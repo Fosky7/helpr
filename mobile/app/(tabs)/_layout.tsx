@@ -8,6 +8,12 @@ import { usePalette } from "@/lib/theme";
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
 /**
+ * Home is the bar's anchor, so deep links into a tab always leave a way back
+ * to the rest of the app.
+ */
+export const unstable_settings = { anchor: "index" };
+
+/**
  * One bottom-bar destination, with a restrained active-state change.
  *
  * The navigator's own `color` prop is deliberately not taken: its type is an
@@ -50,6 +56,10 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
+        options={{ title: "Home", tabBarIcon: tabIcon("home-outline", "home") }}
+      />
+      <Tabs.Screen
+        name="discover"
         options={{ title: "Discover", tabBarIcon: tabIcon("compass-outline", "compass") }}
       />
       <Tabs.Screen
@@ -62,7 +72,11 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="bills"
-        options={{ title: "My Bills", tabBarIcon: tabIcon("document-text-outline", "document-text") }}
+        options={{
+          title: "My Bills",
+          tabBarAccessibilityLabel: "My Bills",
+          tabBarIcon: tabIcon("document-text-outline", "document-text"),
+        }}
       />
       <Tabs.Screen
         name="account"

@@ -233,7 +233,11 @@ export function RequestCard({
         </View>
 
         <Text style={[styles.summary, { color: palette.text }]} numberOfLines={4}>
-          {view.summary}
+          {view.summary && view.summary.trim().length > 0
+            ? view.summary
+            : view.providerName
+              ? `Help with a ${view.categoryLabel.toLowerCase()} bill from ${view.providerName}.`
+              : "Help with an essential bill."}
         </Text>
 
         <View style={styles.amountRow}>

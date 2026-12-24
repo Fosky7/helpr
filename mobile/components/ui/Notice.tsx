@@ -1,18 +1,53 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { tapFeedback } from "@/lib/device/haptics";
 import { radius, spacing, usePalette } from "@/lib/theme";
 
-/** A short message box: information by default, or an error. */
-export function Notice({ text, tone = "info" }: { text: string; tone?: "info" | "error" }) {
+/**
+ * A short message box: information by default, or an error. An error notice can
+ * carry a retry action so a failed read is never a dead end.
+ */
+export function Notice({
+  text,
+  tone = "info",
+  actionLabel,
+  onAction,
+}: {
+  text: string;
+  tone?: "info" | "error";
+  /** Optional retry action rendered inside the notice. */
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
   const palette = usePalette();
   const color = tone === "error" ? palette.danger : palette.muted;
   return (
-    <View accessibilityRole={tone === "error" ? "alert" : "text"} style={[styles.box, { borderColor: color, backgroundColor: palette.surface }]}>
+    <View
+      accessibilityRole={tone === "error" ? "alert" : "text"}
+      style={[styles.box, { borderColor: color, backgroundColor: palette.surface }]}
+    >
       <Text style={[styles.text, { color }]}>{text}</Text>
+      {actionLabel && onAction ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          hitSlop={8}
+          onPress={() => {
+            tapFeedback();
+            onAction();
+          }}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <Text style={[styles.actionText, { color: palette.primary }]}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md },
+  box: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.xs },
   text: { fontSize: 15, lineHeight: 21 },
+  action: { alignSelf: "flex-start", paddingVertical: spacing.xs },
+  actionText: { fontSize: 15, fontWeight: "700" },
+  pressed: { opacity: 0.7 },
 });
