@@ -1,9 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
-import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { CATEGORY_LABELS, type DiscoverRequest } from "@/lib/discover";
 import { fundingPercent, formatNaira } from "@/lib/money";
-import { radius, softShadow, spacing, type as typeScale, usePalette } from "@/lib/theme";
+import { radius, spacing, type as typeScale, usePalette } from "@/lib/theme";
 
 interface HomeSignedOutProps {
   needsHelp: DiscoverRequest[];
@@ -25,33 +25,25 @@ export function HomeSignedOut({
 
   return (
     <View style={styles.wrap}>
-      <View
-        style={[
-          styles.invite,
-          { backgroundColor: palette.surface, borderColor: palette.border },
-          softShadow,
-        ]}
-      >
-        <View style={[styles.inviteIcon, { backgroundColor: palette.sage }]}>
-          <Ionicons name="hand-left-outline" size={22} color={palette.primary} />
-        </View>
-        <Text accessibilityRole="header" style={[styles.inviteTitle, { color: palette.text }]}>
-          Join Helpr and help pay a real bill
-        </Text>
-        <Text style={[styles.inviteBody, { color: palette.muted }]}>
-          Every request here is checked by a person before it appears. Create a free account to
-          give towards a bill, follow it, and see exactly where your money went.
-        </Text>
-        <View style={styles.inviteActions}>
-          <Button label="Join Helpr" onPress={onJoin} />
-          <Button label="Browse all bills" variant="secondary" onPress={onBrowse} />
-        </View>
-      </View>
+      <EmptyState
+        icon="hand-left-outline"
+        title="Join Helpr and help pay a real bill"
+        message="Every request here is checked by a person before it appears. Create a free account to give towards a bill, follow it, and see exactly where your money went."
+        actionLabel="Join Helpr"
+        onAction={onJoin}
+        secondaryLabel="Browse all bills"
+        onSecondary={onBrowse}
+      />
 
       <Text style={[styles.sectionTitle, { color: palette.text }]}>Bills that still need help</Text>
 
       {loading ? (
-        <Text style={[styles.loading, { color: palette.muted }]}>Loading open bills…</Text>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.loading, { color: palette.muted }]}
+        >
+          Loading open bills…
+        </Text>
       ) : needsHelp.length === 0 ? (
         <Text style={[styles.loading, { color: palette.muted }]}>
           No open bills right now. Check back shortly — new verified requests appear here.
@@ -119,17 +111,6 @@ export function HomeSignedOut({
 
 const styles = StyleSheet.create({
   wrap: { gap: spacing.sm },
-  invite: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  inviteIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  inviteTitle: { fontSize: typeScale.title, fontWeight: "700", lineHeight: 30 },
-  inviteBody: { fontSize: typeScale.body, lineHeight: 22 },
-  inviteActions: { gap: spacing.sm, marginTop: spacing.xs },
   sectionTitle: { fontSize: typeScale.heading, fontWeight: "700", marginTop: spacing.xs },
   loading: { fontSize: typeScale.small, lineHeight: 20 },
   billCard: {

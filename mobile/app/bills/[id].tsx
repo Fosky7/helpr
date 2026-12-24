@@ -131,7 +131,7 @@ export default function BillDetailScreen() {
     return (
       <Screen>
         {backRow}
-        <OfflineBanner label="You are offline. This request may not have loaded." />
+        <OfflineBanner label="You are offline. This request will load once you reconnect." />
         <View
           style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
         >

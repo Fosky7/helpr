@@ -49,12 +49,32 @@ export default function RootLayout() {
         <StatusBar style="auto" />
         <NotificationTaps />
         <WelcomeGate />
+        {/*
+          Every screen the app ships with is registered here so a tap from
+          anywhere in the UI always lands on a real destination: the welcome
+          front door, auth, the tab shell, a bill and its contribution flow,
+          identity verification, the notification inbox, settings, the legal
+          documents, the administration queue and the not-found fallback.
+        */}
         <Stack
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: palette.background },
           }}
-        />
+        >
+          <Stack.Screen name="index" />
+          <Stack.Screen name="welcome" />
+          <Stack.Screen name="auth" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="bills/[id]" />
+          <Stack.Screen name="contribute" />
+          <Stack.Screen name="verify" />
+          <Stack.Screen name="notifications" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="legal/[doc]" />
+          <Stack.Screen name="admin/settlements" />
+          <Stack.Screen name="+not-found" />
+        </Stack>
       </SessionProvider>
     </SafeAreaProvider>
   );

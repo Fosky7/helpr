@@ -1,4 +1,5 @@
-import { useRouter } from "expo-router";
+import { useCallback, useRef } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { CloserBillCard } from "@/components/home/CloserBillCard";
 import { HomeBillCard } from "@/components/home/HomeBillCard";
@@ -25,6 +26,19 @@ export default function HomeScreen() {
   const router = useRouter();
   const { session, accountsAvailable } = useSession();
   const { snapshot, loading, refreshing, error, refresh } = useHomeData();
+  const firstFocus = useRef(true);
+
+  // Re-read the followed bills each time Home comes back into view so saving or
+  // removing a bookmark in Discover is reflected in the count without a reload.
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      void refresh();
+    }, [refresh]),
+  );
 
   const subtitle = session
     ? "Here is what your giving has done so far."
@@ -47,14 +61,23 @@ export default function HomeScreen() {
       icon: "bookmark-outline",
       label: "Bills followed",
       value: String(snapshot.billsFollowed),
-      hint: snapshot.billsFollowed === 0 ? "Save a bill to follow it" : "Saved to come back to",
+      hint:
+        snapshot.billsFollowed === 0
+          ? "Save a bill to follow it"
+          : snapshot.billsFollowed === 1
+            ? "1 saved bill, ready when you are"
+            : `${snapshot.billsFollowed} saved bills, ready when you are`,
     },
     {
       key: "closest",
       icon: "trending-up-outline",
       label: "Closest bill",
       value: snapshot.closestPercent > 0 ? `${snapshot.closestPercent}%` : "—",
-      hint: snapshot.closestBill ? "covered so far" : "No open bills right now",
+      hint: snapshot.closestBill
+        ? "covered so far"
+        : snapshot.feedFailed
+          ? "Could not load open bills right now"
+          : "No open bills right now",
     },
   ];
 
