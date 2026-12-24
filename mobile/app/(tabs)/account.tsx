@@ -1,35 +1,17 @@
 import { useState } from "react";
+import { useRouter } from "expo-router";
 import { StyleSheet, Text } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Screen } from "@/components/ui/Screen";
-import { TextField } from "@/components/ui/TextField";
-import { resultFeedback } from "@/lib/device/haptics";
 import { useSession } from "@/lib/session";
 import { usePalette } from "@/lib/theme";
 
 export default function AccountScreen() {
   const palette = usePalette();
-  const { session, loading, accountsAvailable, signIn, signUp, signOut } = useSession();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"in" | "up" | "out" | null>(null);
-  const [message, setMessage] = useState<{ text: string; tone: "info" | "error" } | null>(null);
-
-  const submit = async (kind: "in" | "up") => {
-    if (!email.trim() || password.length < 6) {
-      setMessage({ text: "Enter your email and a password of at least 6 characters.", tone: "error" });
-      return;
-    }
-    setBusy(kind);
-    setMessage(null);
-    const error = kind === "in" ? await signIn(email, password) : await signUp(email, password);
-    setBusy(null);
-    resultFeedback(!error);
-    if (error) setMessage({ text: error, tone: "error" });
-    else if (kind === "up") setMessage({ text: "Account created. If email confirmation is on, confirm it from your inbox, then sign in.", tone: "info" });
-    if (!error) setPassword("");
-  };
+  const router = useRouter();
+  const { session, loading, accountsAvailable, signOut } = useSession();
+  const [busy, setBusy] = useState(false);
 
   return (
     <Screen>
@@ -41,16 +23,20 @@ export default function AccountScreen() {
       ) : session ? (
         <>
           <Text style={[styles.body, { color: palette.text }]}>Signed in as {session.user.email}</Text>
-          <Button label="Sign out" variant="secondary" busy={busy === "out"} onPress={async () => { setBusy("out"); await signOut(); setBusy(null); }} />
+          <Button
+            label="Sign out"
+            variant="secondary"
+            busy={busy}
+            disabled={busy}
+            onPress={async () => { setBusy(true); await signOut(); setBusy(false); }}
+          />
         </>
       ) : (
         <>
-          <Text style={[styles.body, { color: palette.muted }]}>Sign in, or create an account.</Text>
-          <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
-          <TextField label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" />
-          {message ? <Notice text={message.text} tone={message.tone} /> : null}
-          <Button label="Sign in" busy={busy === "in"} disabled={busy !== null} onPress={() => void submit("in")} />
-          <Button label="Create account" variant="secondary" busy={busy === "up"} disabled={busy !== null} onPress={() => void submit("up")} />
+          <Text style={[styles.body, { color: palette.muted }]}>
+            Sign in or create an account to support bills, follow your contributions and submit a request of your own.
+          </Text>
+          <Button label="Sign in or create account" onPress={() => router.push("/auth")} />
         </>
       )}
     </Screen>
