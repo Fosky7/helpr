@@ -9,8 +9,12 @@ interface SessionValue {
   /** False when the website has no backend, so there are no accounts. */
   accountsAvailable: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
-  signUp: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string, firstName?: string) => Promise<string | null>;
   signOut: () => Promise<void>;
+  /** Sends a real Supabase password-reset email for a server account. */
+  resetPassword: (email: string) => Promise<string | null>;
+  /** Sets a new password for the signed-in account after a recovery link. */
+  updatePassword: (password: string) => Promise<string | null>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -48,12 +52,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { error } = await requireBackend().auth.signInWithPassword({ email: email.trim(), password });
       return error ? error.message : null;
     },
-    signUp: async (email, password) => {
-      const { error } = await requireBackend().auth.signUp({ email: email.trim(), password });
+    signUp: async (email, password, firstName) => {
+      const name = firstName?.trim();
+      const { error } = await requireBackend().auth.signUp({
+        email: email.trim(),
+        password,
+        options: name ? { data: { first_name: name, display_name: name } } : undefined,
+      });
       return error ? error.message : null;
     },
     signOut: async () => {
       await requireBackend().auth.signOut();
+    },
+    resetPassword: async (email) => {
+      // The reset link is only a convenience for returning to the app; the
+      // session it carries is still verified by the backend.
+      const redirectTo = (process.env.EXPO_PUBLIC_AUTH_REDIRECT_URL ?? "").trim();
+      const { error } = await requireBackend().auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo.length > 0 ? { redirectTo } : undefined,
+      );
+      return error ? error.message : null;
+    },
+    updatePassword: async (password) => {
+      const { error } = await requireBackend().auth.updateUser({ password });
+      return error ? error.message : null;
     },
   }), [session, loading]);
 

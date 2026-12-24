@@ -44,3 +44,28 @@ export async function pushToken(): Promise<PushTokenResult> {
     return { ok: false, reason: "not-configured" };
   }
 }
+
+/**
+ * Runs the handler when the person taps a Helpr notification, with the data
+ * payload the backend attached. Returns an unsubscribe function.
+ */
+export function onNotificationTap(handler: (data: Record<string, unknown>) => void): () => void {
+  const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+    const payload = response.notification.request.content.data;
+    const data =
+      payload && typeof payload === "object" && !Array.isArray(payload)
+        ? (payload as Record<string, unknown>)
+        : {};
+    handler(data);
+  });
+  return () => subscription.remove();
+}
+
+/** Clears the app icon badge once the person has opened their inbox. */
+export async function clearBadge(): Promise<void> {
+  try {
+    await Notifications.setBadgeCountAsync(0);
+  } catch {
+    // Some phones do not support badges; the inbox is still correct without it.
+  }
+}
