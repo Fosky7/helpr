@@ -1,0 +1,38 @@
+require 'json'
+config = JSON.parse(ENV.fetch('KROSS_CONFIG'))
+platform = ENV.fetch('KROSS_PLATFORM')
+root = ENV.fetch('GITHUB_WORKSPACE')
+app = File.join(root, 'mobile')
+tools = File.join(root, '.krossbuild/mobile')
+lane :mobile_native do
+  if platform == 'android'
+    aab = File.join(app, 'android/app/build/outputs/bundle/release/app-release.aab')
+    gradle(task: 'bundle', build_type: 'Release', project_dir: File.join(app, 'android'), properties: {
+      'android.injected.signing.store.file' => File.join(tools, 'upload.jks'),
+      'android.injected.signing.store.password' => ENV.fetch('KROSS_ANDROID_STORE_PASSWORD'),
+      'android.injected.signing.key.alias' => 'upload',
+      'android.injected.signing.key.password' => ENV.fetch('KROSS_ANDROID_KEY_PASSWORD')
+    })
+    unless ENV['KROSS_GOOGLE_PLAY_JSON'].to_s.empty?
+      supply(package_name: config['appId'], json_key_data: ENV.fetch('KROSS_GOOGLE_PLAY_JSON'), track: 'internal', aab: aab, metadata_path: File.join(tools, 'fastlane/metadata/android'), skip_upload_apk: true, skip_upload_aab: false, skip_upload_metadata: false, skip_upload_images: true, skip_upload_screenshots: Dir[File.join(tools, 'fastlane/metadata/android/en-US/images/phoneScreenshots/*.png')].empty?, release_status: 'draft')
+    end
+  else
+    api_key = app_store_connect_api_key(key_id: config['appleKeyId'], issuer_id: config['appleIssuerId'], key_content: ENV.fetch('KROSS_APPLE_P8'), is_key_content_base64: false)
+    match(type: 'appstore', api_key: api_key, app_identifier: [config['appId']], git_url: 'https://github.com/' + config['repository'] + '.git', git_branch: 'kross-mobile-signing', readonly: false)
+    workspace = Dir[File.join(app, 'ios', '*.xcworkspace')].first
+    project = Dir[File.join(app, 'ios', '*.xcodeproj')].first
+    UI.user_error!('The native iOS project was not generated.') if workspace.nil? || project.nil?
+    profile = 'match AppStore ' + config['appId']
+    update_code_signing_settings(use_automatic_signing: false, path: project, team_id: ENV['sigh_' + config['appId'] + '_appstore_team-id'], bundle_identifier: config['appId'], profile_name: profile, code_sign_identity: 'Apple Distribution')
+    gym(workspace: workspace, scheme: File.basename(workspace, '.xcworkspace'), configuration: 'Release', export_method: 'app-store', output_directory: File.join(tools, 'build'), output_name: 'App.ipa', export_options: { signingStyle: 'manual', provisioningProfiles: { config['appId'] => profile } })
+    pilot(api_key: api_key, app_identifier: config['appId'], ipa: File.join(tools, 'build/App.ipa'), skip_waiting_for_build_processing: true, changelog: config['metadata']['releaseNotes'])
+    shots = File.join(tools, 'fastlane/screenshots')
+    unless Dir[File.join(shots, 'en-US/*.png')].empty?
+      begin
+        deliver(api_key: api_key, app_identifier: config['appId'], app_version: config['versionName'], screenshots_path: shots, skip_binary_upload: true, skip_metadata: true, skip_screenshots: false, overwrite_screenshots: true, submit_for_review: false, force: true, run_precheck_before_submit: false)
+      rescue => error
+        UI.important('Store screenshots were not uploaded: ' + error.message)
+      end
+    end
+  end
+end
