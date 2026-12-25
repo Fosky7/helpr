@@ -142,6 +142,16 @@ export function notificationKindMeta(kind: NotificationKind): NotificationKindMe
   }
 }
 
+/**
+ * True when this notification is about a bill the reader follows (approved or
+ * paid), so the inbox can show it as a followed-bill update.
+ */
+export function isFollowedBillUpdate(item: NotificationItem): boolean {
+  if (!item.billRequestId) return false;
+  if (item.data && item.data.followed === true) return true;
+  return item.kind === "request_status" || item.kind === "settlement_update";
+}
+
 /** "Just now", "12 min ago", "3 h ago", "Yesterday" or a short date. */
 export function formatNotificationTime(iso: string): string {
   const then = new Date(iso).getTime();

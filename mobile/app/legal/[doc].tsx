@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Screen } from "@/components/ui/Screen";
 import { tapFeedback } from "@/lib/device/haptics";
 import { radius, spacing, usePalette } from "@/lib/theme";
 
@@ -255,37 +255,14 @@ export default function LegalDocumentScreen() {
 
   function goBack() {
     tapFeedback();
-    router.back();
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/account");
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: palette.background }]} edges={["top", "bottom"]}>
-      <View style={[styles.header, { borderBottomColor: palette.border }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={goBack}
-          hitSlop={10}
-          style={({ pressed }) => [
-            styles.backButton,
-            { backgroundColor: palette.surface, borderColor: palette.border },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="chevron-back" size={20} color={palette.text} />
-        </Pressable>
-        <Text accessibilityRole="header" numberOfLines={1} style={[styles.headerTitle, { color: palette.text }]}>
-          {document ? document.title : "Document"}
-        </Text>
-        <View style={styles.headerSpacer} />
-      </View>
-
+    <Screen title={document ? document.title : "Document"} back scroll={Boolean(document)}>
       {document ? (
-        <ScrollView
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}
-          accessibilityLabel={`${document.title} document`}
-        >
+        <>
           <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
             {document.title}
           </Text>
@@ -316,7 +293,7 @@ export default function LegalDocumentScreen() {
               Questions about this document? Write to {SUPPORT_EMAIL} and we will answer.
             </Text>
           </View>
-        </ScrollView>
+        </>
       ) : (
         <View style={styles.emptyWrap}>
           <Ionicons name="document-text-outline" size={40} color={palette.muted} />
@@ -325,7 +302,8 @@ export default function LegalDocumentScreen() {
           </Text>
           <Text style={[styles.emptyBody, { color: palette.muted }]}>
             The page you asked for is not available. You can read our Terms of Use, Privacy Notice,
-            Refund Policy, Community Guidelines or Help page from your profile.
+            Cookie Notice, Disclaimer, Refund Policy, Community Guidelines or Help page from your
+            profile.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -341,32 +319,12 @@ export default function LegalDocumentScreen() {
           </Pressable>
         </View>
       )}
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: { flex: 1, fontSize: 16, fontWeight: "700", textAlign: "center" },
-  headerSpacer: { width: 40 },
   pressed: { opacity: 0.7 },
-  content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
   title: { fontSize: 26, fontWeight: "700" },
   updated: { fontSize: 13 },
   introCard: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.md },
@@ -374,7 +332,13 @@ const styles = StyleSheet.create({
   section: { gap: spacing.xs },
   heading: { fontSize: 17, fontWeight: "700", marginTop: spacing.sm },
   paragraph: { fontSize: 15, lineHeight: 23 },
-  footerCard: { borderRadius: radius.lg, borderWidth: 1, padding: spacing.md, marginTop: spacing.sm },
+  footerCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xl,
+  },
   footerText: { fontSize: 13, lineHeight: 20 },
   emptyWrap: {
     flex: 1,

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View, type DimensionValue } from "react-native";
 import type { DiscoverRequest } from "@/lib/discover";
+import { isExampleBill } from "@/lib/examples";
 import { billCategoryLabel, billWho, coveredPercent } from "@/lib/home";
 import { formatNaira } from "@/lib/money";
 import { radius, spacing, type as typeScale, usePalette } from "@/lib/theme";
@@ -16,6 +17,8 @@ export function HomeBillCard({ request, onPress }: HomeBillCardProps) {
   const percent = coveredPercent(request);
   const who = billWho(request);
   const categoryLabel = billCategoryLabel(request);
+  // Examples stand in when a feed would otherwise look empty, and are marked.
+  const example = isExampleBill(request);
 
   return (
     <Pressable
@@ -43,7 +46,7 @@ export function HomeBillCard({ request, onPress }: HomeBillCardProps) {
             {who}
           </Text>
           <Text style={[styles.category, { color: palette.muted }]} numberOfLines={1}>
-            {categoryLabel}
+            {example ? `${categoryLabel} · Example` : categoryLabel}
           </Text>
         </View>
 

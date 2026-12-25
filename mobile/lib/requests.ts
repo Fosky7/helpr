@@ -370,3 +370,229 @@ export async function loadMyBills(limit = 40): Promise<MyBillsResult> {
     };
   }
 }
+
+/* --------------------------------------------------------------------------
+ * Submitting a bill: it is saved as pending review with its proof attached.
+ * ------------------------------------------------------------------------ */
+
+/** Most proof files one submission may carry. */
+export const MAX_PROOF_FILES = 5;
+/** Largest single proof file Helpr accepts: 5 MB. */
+export const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+/** The proof types a submission may carry. */
+export const PROOF_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"];
+
+/** The private bucket every bill's proof is stored in. */
+const EVIDENCE_BUCKET = "bill-evidence";
+
+/** Uploading proof bytes takes longer than a plain read. */
+const SUBMIT_TIMEOUT_MS = 60_000;
+
+/** One proof file the person chose, before it is uploaded. */
+export interface SubmitBillFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+/** Everything the submit form sends to the server. */
+export interface SubmitBillInput {
+  category: BillCategory;
+  amountKobo: number;
+  issuerName: string;
+  explanation: string;
+  displayName?: string | null;
+  billReference?: string | null;
+  dueDate?: string | null;
+  files: SubmitBillFile[];
+}
+
+/** The explicit outcome of a submission. */
+export interface SubmitBillResult {
+  id: string | null;
+  error: string | null;
+  status: "ok" | "error";
+}
+
+const SUBMIT_REFUSED_TEXT =
+  "We could not save this bill with your account. Sign in again, then retry.";
+const SUBMIT_FAILED_TEXT =
+  "We could not submit your bill right now. Your details are still here — please try again.";
+const SUBMIT_SIGNED_OUT_TEXT = "Sign in again to submit a bill.";
+
+function submitErrorText(error: unknown): string {
+  if (isPermissionFailure(error)) return SUBMIT_REFUSED_TEXT;
+  return SUBMIT_FAILED_TEXT;
+}
+
+/** Keeps an uploaded file name safe and short inside the owner's folder. */
+function safeProofName(name: string): string {
+  const cleaned = name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
+  return cleaned.length > 0 ? cleaned : "proof";
+}
+
+/**
+ * Saves a submitted bill as pending review.
+ *
+ * The request is created as a draft first because proof may only be attached
+ * while the request can still change, then moved to `submitted` — the state an
+ * administrator reviews. Every file lands in the signed-in account's own folder
+ * in the private evidence bucket. If an upload, its document row or the final
+ * submit fails, the uploaded files are removed and the draft is cancelled so
+ * nothing half-finished is left behind.
+ */
+export async function submitBillRequest(input: SubmitBillInput): Promise<SubmitBillResult> {
+  const uploaded: string[] = [];
+  let draftId: string | null = null;
+
+  try {
+    const db = requireBackend();
+    const auth = await withLookupTimeout(db.auth.getUser(), MY_BILLS_TIMEOUT_MS);
+    const userId = auth.data.user?.id ?? null;
+    if (auth.error || !userId) {
+      return { id: null, error: SUBMIT_SIGNED_OUT_TEXT, status: "error" };
+    }
+
+    const issuer = input.issuerName.trim();
+    const explanation = input.explanation.trim();
+    if (issuer.length < 2) {
+      return { id: null, error: "Enter the name of the bill issuer.", status: "error" };
+    }
+    if (explanation.length < 20) {
+      return {
+        id: null,
+        error: "Describe this bill in at least 20 characters.",
+        status: "error",
+      };
+    }
+    if (!Number.isSafeInteger(input.amountKobo) || input.amountKobo <= 0) {
+      return { id: null, error: "Enter the bill amount in naira.", status: "error" };
+    }
+    if (input.files.length === 0) {
+      return { id: null, error: "Attach at least one proof file.", status: "error" };
+    }
+    if (input.files.length > MAX_PROOF_FILES) {
+      return {
+        id: null,
+        error: `Attach no more than ${MAX_PROOF_FILES} proof files.`,
+        status: "error",
+      };
+    }
+
+    const created = await withLookupTimeout(
+      (async () =>
+        db
+          .from("bill_requests")
+          .insert({
+            requester_id: userId,
+            display_name: input.displayName?.trim() || null,
+            category: input.category,
+            amount_kobo: input.amountKobo,
+            currency: "NGN",
+            issuer_name: issuer,
+            bill_reference: input.billReference?.trim() || null,
+            due_date: input.dueDate?.trim() || null,
+            explanation,
+            consent_accepted: true,
+            status: "draft",
+          })
+          .select("id")
+          .single())(),
+      MY_BILLS_TIMEOUT_MS,
+    );
+    if (created.error || !created.data) {
+      reportFailure(created.error);
+      return { id: null, error: submitErrorText(created.error), status: "error" };
+    }
+    draftId = String((created.data as Record<string, unknown>).id ?? "");
+    if (draftId.length === 0) {
+      draftId = null;
+      return { id: null, error: SUBMIT_FAILED_TEXT, status: "error" };
+    }
+
+    for (let index = 0; index < input.files.length; index += 1) {
+      const file = input.files[index];
+      const bytes = await withLookupTimeout(
+        (async () => {
+          const response = await fetch(file.uri);
+          return response.arrayBuffer();
+        })(),
+        SUBMIT_TIMEOUT_MS,
+      );
+
+      // The storage policy requires the account's own folder first, and the
+      // documents guard requires the owner id inside the path.
+      const path = `${userId}/${draftId}/${userId}/${index + 1}-${safeProofName(file.name)}`;
+
+      const upload = await withLookupTimeout(
+        (async () =>
+          db.storage
+            .from(EVIDENCE_BUCKET)
+            .upload(path, bytes, { contentType: file.mimeType, upsert: false }))(),
+        SUBMIT_TIMEOUT_MS,
+      );
+      if (upload.error) {
+        reportFailure(upload.error);
+        throw upload.error;
+      }
+      uploaded.push(path);
+
+      const document = await withLookupTimeout(
+        (async () =>
+          db.from("bill_documents").insert({
+            bill_request_id: draftId,
+            uploaded_by: userId,
+            storage_path: path,
+            kind: "bill",
+            mime_type: file.mimeType,
+            size_bytes: Math.max(1, Math.trunc(file.sizeBytes)),
+          }))(),
+        MY_BILLS_TIMEOUT_MS,
+      );
+      if (document.error) {
+        reportFailure(document.error);
+        throw document.error;
+      }
+    }
+
+    const submitted = await withLookupTimeout(
+      (async () =>
+        db
+          .from("bill_requests")
+          .update({ status: "submitted", submitted_at: new Date().toISOString() })
+          .eq("id", draftId)
+          .eq("requester_id", userId)
+          .select("id")
+          .single())(),
+      MY_BILLS_TIMEOUT_MS,
+    );
+    if (submitted.error || !submitted.data) {
+      reportFailure(submitted.error);
+      throw submitted.error ?? new Error("The bill request was not marked submitted.");
+    }
+
+    reportNetworkReachable();
+    return { id: draftId, error: null, status: "ok" };
+  } catch (error) {
+    reportFailure(error);
+    if (uploaded.length > 0) {
+      try {
+        await requireBackend().storage.from(EVIDENCE_BUCKET).remove(uploaded);
+      } catch {
+        // Best effort only: the abandoned draft stays private to the account.
+      }
+    }
+    if (draftId) {
+      try {
+        await requireBackend()
+          .from("bill_requests")
+          .update({ status: "cancelled", closed_at: new Date().toISOString() })
+          .eq("id", draftId);
+      } catch {
+        // A draft that could not be cancelled is still private to its owner.
+      }
+    }
+    return { id: null, error: submitErrorText(error), status: "error" };
+  }
+}

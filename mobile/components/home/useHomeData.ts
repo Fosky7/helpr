@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { listMyContributions } from "@/lib/activity";
-import { loadDiscoverFeed, loadSavedRequests, type DiscoverRequest } from "@/lib/discover";
+import {
+  loadDiscoverFeed,
+  loadSavedRequests,
+  watchBillActivity,
+  type DiscoverRequest,
+} from "@/lib/discover";
 import {
   billsNeedingHelp,
   closestOpenBill,
@@ -99,6 +104,24 @@ export function useHomeData() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Live updates: a contribution or a review decision elsewhere refreshes Home
+  // without the reader reopening the screen.
+  useEffect(() => {
+    if (!accountsAvailable) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = watchBillActivity(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void load();
+      }, 600);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      stop();
+    };
+  }, [accountsAvailable, load]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
