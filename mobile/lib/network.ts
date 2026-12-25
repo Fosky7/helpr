@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
+import { backendUrl } from "@/lib/backend";
 
 export type NetworkStatus = "online" | "offline" | "unknown";
 
@@ -22,10 +23,15 @@ const PROBE_TIMEOUT_MS = 6000;
 const ONLINE_POLL_INTERVAL_MS = 20000;
 const OFFLINE_POLL_INTERVAL_MS = 5000;
 
-const backendUrl = (process.env.EXPO_PUBLIC_BACKEND_URL ?? "").trim().replace(/\/+$/, "");
+// The probe asks the same host the shared backend client was built on, so the
+// connectivity banner and the shared connection check can never disagree. The
+// URL is resolved at probe time so a configured backend is always asked.
+const FALLBACK_PROBE_URL = "https://clients3.google.com/generate_204";
 
-const PROBE_URL =
-  backendUrl.length > 0 ? `${backendUrl}/auth/v1/health` : "https://clients3.google.com/generate_204";
+function probeUrl(): string {
+  const base = backendUrl.replace(/\/+$/, "");
+  return base.length > 0 ? `${base}/auth/v1/health` : FALLBACK_PROBE_URL;
+}
 
 let currentStatus: NetworkStatus = "unknown";
 let inFlight: Promise<NetworkStatus> | null = null;
@@ -58,7 +64,7 @@ async function runProbe(): Promise<NetworkStatus> {
     ? setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
     : null;
   try {
-    await fetch(PROBE_URL, {
+    await fetch(probeUrl(), {
       method: "GET",
       cache: "no-store",
       signal: controller?.signal,

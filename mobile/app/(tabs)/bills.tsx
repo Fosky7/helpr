@@ -143,12 +143,7 @@ export default function BillsScreen() {
   );
 
   if (!accountsAvailable) {
-    return (
-      <Screen>
-        {header}
-        <Notice text="This app has no backend yet. Open bill requests appear here once it is connected." />
-      </Screen>
-    );
+    return <Screen>{header}</Screen>;
   }
 
   return (
