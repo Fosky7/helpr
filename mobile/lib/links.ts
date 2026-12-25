@@ -157,11 +157,12 @@ export const APP_ROUTES = {
   settings: "/settings",
   verify: "/verify",
   contribute: "/contribute",
+  submitBill: "/submit-bill",
   settlements: "/admin/settlements",
 } as const;
 
 /** The legal documents the app ships with. */
-const LEGAL_DOCS = ["terms", "privacy"] as const;
+const LEGAL_DOCS = ["terms", "privacy", "cookies", "disclaimer", "refunds", "community"] as const;
 
 /** A legal document screen, e.g. /legal/terms. */
 export function legalRoute(doc: (typeof LEGAL_DOCS)[number] = "terms"): string {
