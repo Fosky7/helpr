@@ -7,6 +7,16 @@ import { requireBackend } from "@/lib/backend";
  * suspension.
  */
 
+export const ADMIN_ROLE = "admin";
+
+/**
+ * True only when the stored profile role grants administrator access. The app
+ * never decides this itself: the role comes from public.profiles.role.
+ */
+export function isAdminRole(role: string | null | undefined): boolean {
+  return (role ?? "").trim().toLowerCase() === ADMIN_ROLE;
+}
+
 export type IdentityDocumentType = "nin" | "bvn" | "passport" | "drivers_license";
 
 export type VerificationStatus =
@@ -80,6 +90,73 @@ export interface MyVerification {
 }
 
 export type PushPlatform = "android" | "ios";
+
+/**
+ * The choice every new account makes at sign-up: join to give towards bills,
+ * or join to ask for help with one. It is a stated preference, not a granted
+ * permission — an administrator still decides every review decision.
+ */
+export type AccountRoleChoice = "donor" | "requester";
+
+export interface AccountRoleOption {
+  value: AccountRoleChoice;
+  title: string;
+  description: string;
+}
+
+export const ACCOUNT_ROLE_OPTIONS: AccountRoleOption[] = [
+  {
+    value: "donor",
+    title: "I want to give",
+    description:
+      "Join as a donor to follow bills and give what you can. You can still ask for help later.",
+  },
+  {
+    value: "requester",
+    title: "I need help with a bill",
+    description:
+      "Join as a requester to submit a bill for review. You can still give towards others too.",
+  },
+];
+
+/** The stated role preference saved on the signed-in account, if any. */
+export async function loadMyRoleChoice(): Promise<{
+  role: AccountRoleChoice | null;
+  error: string | null;
+}> {
+  try {
+    const { data, error } = await requireBackend().auth.getUser();
+    if (error) return { role: null, error: messageOf(error) };
+    const raw = data.user?.user_metadata?.["requested_role"];
+    return {
+      role: raw === "donor" || raw === "requester" ? raw : null,
+      error: null,
+    };
+  } catch (error) {
+    return { role: null, error: messageOf(error) };
+  }
+}
+
+/** Records the signed-in account's stated role preference on its auth record. */
+export async function saveMyRoleChoice(
+  role: AccountRoleChoice,
+): Promise<{ error: string | null }> {
+  try {
+    const { error } = await requireBackend().auth.updateUser({
+      data: { requested_role: role },
+    });
+    return { error: error ? messageOf(error) : null };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}
+
+/** Human-readable label for a stated role preference. */
+export function accountRoleLabel(role: AccountRoleChoice | null | undefined): string | null {
+  if (role === "donor") return "Joining to give";
+  if (role === "requester") return "Joining to ask for help";
+  return null;
+}
 
 export const SUPPORT_EMAIL = "support@helpr.ng";
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
@@ -171,6 +248,30 @@ export async function loadMyProfile(): Promise<{ profile: MyProfile | null; erro
     return { profile: toProfile(data as unknown as ProfileRow), error: null };
   } catch (error) {
     return { profile: null, error: messageOf(error) };
+  }
+}
+
+/**
+ * The stored role on the signed-in account's profile. Admin screens read this
+ * so that promoting or demoting an account takes effect on the next load.
+ */
+export async function loadMyRole(): Promise<{ role: string | null; error: string | null }> {
+  try {
+    const userId = await currentUserId();
+    if (!userId) return { role: null, error: null };
+
+    const { data, error } = await requireBackend()
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (error) return { role: null, error: messageOf(error) };
+    if (!data) return { role: null, error: null };
+    const role = (data as { role?: string | null }).role;
+    return { role: role ?? null, error: null };
+  } catch (error) {
+    return { role: null, error: messageOf(error) };
   }
 }
 

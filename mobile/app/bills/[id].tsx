@@ -10,6 +10,7 @@ import {
   type DimensionValue,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { BillActions } from "@/components/bills/BillActions";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
@@ -308,6 +309,16 @@ export default function BillDetailScreen() {
           />
         ) : null}
       </View>
+
+      <BillActions
+        billId={request.id}
+        requesterName={view.displayName}
+        categoryLabel={view.categoryLabel}
+        remainingLabel={view.remainingLabel}
+        isExample={request.isExample === true}
+        signedIn={Boolean(session)}
+        onSignInRequired={() => router.push("/auth")}
+      />
 
       <Text style={[styles.footnote, { color: palette.muted }]}>
         Helpr never shares identity documents, phone numbers or account numbers. Payments go directly

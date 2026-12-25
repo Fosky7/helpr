@@ -280,7 +280,7 @@ export default function NotificationsScreen() {
                 <Text style={[styles.emptyBody, { color: palette.muted }]}>
                   {filter === "unread"
                     ? "Every notification has been read. Switch to All to look back over them."
-                    : "We will let you know here when a contribution is confirmed, a bill is settled, or a refund or report changes."}
+                    : "We will let you know here when a bill you follow is approved or paid, a contribution is confirmed, or a refund or report changes."}
                 </Text>
               </View>
             ) : (

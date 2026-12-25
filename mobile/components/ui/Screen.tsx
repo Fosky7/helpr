@@ -48,7 +48,7 @@ export function Screen({
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: palette.background }]} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        {title ? (
+        {title || back ? (
           <View style={column}>
             <View style={[styles.header, { borderBottomColor: palette.border }]}>
               {back ? (
@@ -62,13 +62,17 @@ export function Screen({
                   <Ionicons name="chevron-back" size={20} color={palette.text} />
                 </Pressable>
               ) : null}
-              <Text
-                accessibilityRole="header"
-                numberOfLines={1}
-                style={[styles.title, { color: palette.text }]}
-              >
-                {title}
-              </Text>
+              {title ? (
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  style={[styles.title, { color: palette.text }]}
+                >
+                  {title}
+                </Text>
+              ) : (
+                <View style={styles.title} />
+              )}
               {headerRight ? <View style={styles.headerRight}>{headerRight}</View> : null}
             </View>
           </View>

@@ -11,6 +11,7 @@
  */
 
 import { requireBackend } from "@/lib/backend";
+import { isAdminRole, loadMyRole } from "@/lib/profile";
 
 export type SettlementStatus =
   | "pending"
@@ -71,6 +72,23 @@ export interface FundedBillAwaitingSettlement {
   status: string;
   fundedAt: string | null;
 }
+
+/**
+ * True only when the signed-in account's stored profile role is administrator.
+ * Settlement management screens use this to turn non-admins away, so promoting
+ * or demoting an account changes access on the next load.
+ */
+export async function currentAccountIsAdmin(): Promise<boolean> {
+  try {
+    const { role, error } = await loadMyRole();
+    if (error) return false;
+    return isAdminRole(role);
+  } catch {
+    return false;
+  }
+}
+
+const ADMIN_ONLY_ERROR = "Only an administrator can manage settlements.";
 
 const STATUSES: SettlementStatus[] = [
   "pending",
@@ -224,6 +242,9 @@ export async function listSettlements(
   status?: SettlementStatus,
 ): Promise<{ settlements: Settlement[]; error: string | null }> {
   try {
+    if (!(await currentAccountIsAdmin())) {
+      return { settlements: [], error: ADMIN_ONLY_ERROR };
+    }
     const db = requireBackend();
     const base = db.from("settlements").select(SETTLEMENT_SELECT);
     const scoped = status ? base.eq("status", status) : base;
@@ -399,6 +420,9 @@ export async function listVerifiedIssuers(): Promise<{
   error: string | null;
 }> {
   try {
+    if (!(await currentAccountIsAdmin())) {
+      return { issuers: [], error: ADMIN_ONLY_ERROR };
+    }
     const { data, error } = await requireBackend().rpc("list_bill_issuers");
     if (error) return { issuers: [], error: messageOf(error) };
     const rows = (data ?? []) as unknown as { id: string; name: string; category: string }[];
@@ -417,6 +441,9 @@ export async function listFundedBillsAwaitingSettlement(): Promise<{
   error: string | null;
 }> {
   try {
+    if (!(await currentAccountIsAdmin())) {
+      return { bills: [], error: ADMIN_ONLY_ERROR };
+    }
     const db = requireBackend();
     const billsResult = await db
       .from("bill_requests")
@@ -475,6 +502,9 @@ export async function createSettlement(input: {
   issuerId: string;
 }): Promise<{ settlement: Settlement | null; error: string | null }> {
   try {
+    if (!(await currentAccountIsAdmin())) {
+      return { settlement: null, error: ADMIN_ONLY_ERROR };
+    }
     const db = requireBackend();
 
     const billResult = await db
@@ -532,6 +562,9 @@ export async function approveSettlement(
   note?: string | null,
 ): Promise<{ error: string | null }> {
   try {
+    if (!(await currentAccountIsAdmin())) {
+      return { error: ADMIN_ONLY_ERROR };
+    }
     const { error } = await requireBackend().rpc("approve_settlement", {
       target: settlementId,
       note: cleanText(note),
@@ -547,6 +580,9 @@ async function patchSettlement(
   changes: Record<string, string | null>,
 ): Promise<{ settlement: Settlement | null; error: string | null }> {
   try {
+    if (!(await currentAccountIsAdmin())) {
+      return { settlement: null, error: ADMIN_ONLY_ERROR };
+    }
     const updated = await requireBackend()
       .from("settlements")
       .update(changes)
