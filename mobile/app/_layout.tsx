@@ -68,6 +68,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="bills/[id]" />
           <Stack.Screen name="contribute" />
+          <Stack.Screen name="submit-bill" />
+          <Stack.Screen name="submit" />
           <Stack.Screen name="verify" />
           <Stack.Screen name="notifications" />
           <Stack.Screen name="settings" />

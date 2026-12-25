@@ -7,7 +7,14 @@ import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { Screen } from "@/components/ui/Screen";
 import { RequestCard } from "@/components/discover/RequestCard";
 import { resultFeedback, tapFeedback } from "@/lib/device/haptics";
-import { loadDiscoverFeed, toggleSavedRequest, type DiscoverRequest } from "@/lib/discover";
+import {
+  loadDiscoverFeed,
+  toggleSavedRequest,
+  watchBillActivity,
+  type DiscoverRequest,
+} from "@/lib/discover";
+import { isExampleBillId } from "@/lib/examples";
+import { billDetailRoute } from "@/lib/links";
 import { setSavedInList, skipRequest } from "@/lib/requests";
 import { useSession } from "@/lib/session";
 import { radius, spacing, type as typeScale, usePalette } from "@/lib/theme";
@@ -55,6 +62,24 @@ export default function BillsScreen() {
     void load();
   }, [accountsAvailable, viewerId, load]);
 
+  // Live updates: an approval, a settled bill or a contribution elsewhere
+  // moves the totals in this feed without the reader reopening the screen.
+  useEffect(() => {
+    if (!accountsAvailable) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = watchBillActivity(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void load();
+      }, 700);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      stop();
+    };
+  }, [accountsAvailable, load]);
+
   async function refresh() {
     setRefreshing(true);
     setFeedError(null);
@@ -68,7 +93,22 @@ export default function BillsScreen() {
     await load();
   }
 
+  function openBill(request: DiscoverRequest) {
+    if (isExampleBillId(request.id)) {
+      setError(
+        "This is an example bill, shown so the feed is never empty. It is not a real request to open.",
+      );
+      return;
+    }
+    setError(null);
+    router.push(billDetailRoute(request.id));
+  }
+
   async function toggleSave(request: DiscoverRequest) {
+    if (isExampleBillId(request.id)) {
+      setError("Example bills cannot be saved. They are only here to show how Helpr works.");
+      return;
+    }
     if (!session) {
       router.push("/auth");
       return;
@@ -129,8 +169,9 @@ export default function BillsScreen() {
           <RequestCard
             request={item}
             saveBusy={saveBusyId === item.id}
-            onViewDetails={() => router.push(`/bill/${item.id}`)}
-            onSupport={() => router.push(`/bill/${item.id}`)}
+            swipeEnabled={!isExampleBillId(item.id)}
+            onViewDetails={() => openBill(item)}
+            onSupport={() => openBill(item)}
             onSkip={() => skip(item)}
             onToggleSave={() => void toggleSave(item)}
           />

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Screen } from "@/components/ui/Screen";
 import { TextField } from "@/components/ui/TextField";
-import { resultFeedback } from "@/lib/device/haptics";
+import { resultFeedback, tapFeedback } from "@/lib/device/haptics";
 import { useSession } from "@/lib/session";
 import { spacing, usePalette } from "@/lib/theme";
 

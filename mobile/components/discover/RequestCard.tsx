@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { CATEGORY_ICONS, type DiscoverRequest } from "@/lib/discover";
+import { isExampleBill, isExampleBillId } from "@/lib/examples";
 import { cardViewFor } from "@/lib/requests";
 import { resultFeedback, tapFeedback } from "@/lib/device/haptics";
 import { radius, spacing, usePalette } from "@/lib/theme";
@@ -53,13 +54,18 @@ export function RequestCard({
 }: RequestCardProps) {
   const palette = usePalette();
   const view = cardViewFor(request);
+  // Clearly-marked examples stand in when a feed would otherwise look empty.
+  const example = isExampleBill(request);
+  // A client-side fallback example has no backend id, so it cannot be opened.
+  const placeholderExample = isExampleBillId(request.id);
+  const canSwipe = swipeEnabled && !placeholderExample;
 
   const translateX = useRef(new Animated.Value(0)).current;
 
   // PanResponder is created once, so it reads the latest callbacks and flags
   // through a ref instead of closing over the first render's values.
-  const latest = useRef({ onSupport, onSkip, swipeEnabled });
-  latest.current = { onSupport, onSkip, swipeEnabled };
+  const latest = useRef({ onSupport, onSkip, swipeEnabled: canSwipe });
+  latest.current = { onSupport, onSkip, swipeEnabled: canSwipe };
 
   const responder = useRef(
     PanResponder.create({
@@ -230,6 +236,18 @@ export function RequestCard({
               {view.verificationLabel}
             </Text>
           </View>
+          {example ? (
+            <View
+              style={[
+                styles.chip,
+                styles.outlineChip,
+                { backgroundColor: palette.background, borderColor: palette.muted },
+              ]}
+            >
+              <Ionicons name="information-circle-outline" size={14} color={palette.muted} />
+              <Text style={[styles.chipText, { color: palette.muted }]}>Example</Text>
+            </View>
+          ) : null}
         </View>
 
         <Text style={[styles.summary, { color: palette.text }]} numberOfLines={4}>
@@ -271,25 +289,29 @@ export function RequestCard({
 
         <View style={styles.footerRow}>
           <Text style={[styles.footerNote, { color: palette.muted }]} numberOfLines={2}>
-            {view.canHelp
-              ? "Swipe right to offer support · swipe left to skip"
-              : view.statusLabel}
+            {placeholderExample
+              ? "Example bill — not a real request."
+              : view.canHelp
+                ? "Swipe right to offer support · swipe left to skip"
+                : view.statusLabel}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`View details for ${view.displayName}'s request`}
-            hitSlop={8}
-            onPress={() => {
-              tapFeedback();
-              onViewDetails();
-            }}
-            style={[styles.detailsButton, { borderColor: palette.primary }]}
-          >
-            <Text style={[styles.detailsText, { color: palette.primary }]}>View details</Text>
-          </Pressable>
+          {placeholderExample ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`View details for ${view.displayName}'s request`}
+              hitSlop={8}
+              onPress={() => {
+                tapFeedback();
+                onViewDetails();
+              }}
+              style={[styles.detailsButton, { borderColor: palette.primary }]}
+            >
+              <Text style={[styles.detailsText, { color: palette.primary }]}>View details</Text>
+            </Pressable>
+          )}
         </View>
 
-        {view.canHelp ? (
+        {view.canHelp && !placeholderExample ? (
           <Text style={[styles.swipeHint, { color: palette.muted }]}>
             Swiping right never charges you — you choose the amount first.
           </Text>

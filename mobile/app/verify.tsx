@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -75,8 +75,17 @@ export default function VerifyScreen() {
       return;
     }
     setLoading(true);
-    void load();
-  }, [session, load]);
+  }, [session]);
+
+  // Reload from the database whenever the screen comes back into view, so a
+  // submitted check (and its attached documents) is read back rather than
+  // trusted from local state.
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      void load();
+    }, [session, load]),
+  );
 
   async function attach(kind: VerificationDocumentKind, source: "camera" | "library") {
     setNotice(null);
@@ -124,10 +133,13 @@ export default function VerifyScreen() {
     }
     setVerification(result.verification);
     setIdLast4("");
+    setLegalName("");
     setNotice({
       text: "Your identity check is submitted. The review team will look at it and tell you the outcome.",
       tone: "info",
     });
+    // Read the saved record back so the screen proves it was persisted.
+    await load();
   }
 
   const status = verification?.status ?? "not_started";

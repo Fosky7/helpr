@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { CloserBillCard } from "@/components/home/CloserBillCard";
@@ -11,6 +11,7 @@ import { Notice } from "@/components/ui/Notice";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { Screen } from "@/components/ui/Screen";
 import { tapFeedback } from "@/lib/device/haptics";
+import { isExampleBillId } from "@/lib/examples";
 import { formatNaira } from "@/lib/money";
 import { useSession } from "@/lib/session";
 import { spacing, type as typeScale, usePalette } from "@/lib/theme";
@@ -27,6 +28,7 @@ export default function HomeScreen() {
   const { session, accountsAvailable } = useSession();
   const { snapshot, loading, refreshing, error, refresh } = useHomeData();
   const firstFocus = useRef(true);
+  const [exampleNote, setExampleNote] = useState<string | null>(null);
 
   // Re-read the followed bills each time Home comes back into view so saving or
   // removing a bookmark in Discover is reflected in the count without a reload.
@@ -83,6 +85,13 @@ export default function HomeScreen() {
 
   function openBill(id: string) {
     tapFeedback();
+    if (isExampleBillId(id)) {
+      setExampleNote(
+        "This is an example bill, shown so the feed is never empty. It is not a real request to open.",
+      );
+      return;
+    }
+    setExampleNote(null);
     router.push(`/bills/${id}`);
   }
 
@@ -103,6 +112,8 @@ export default function HomeScreen() {
       {!accountsAvailable ? (
         <Notice text="This app has no backend yet. Sign-in and totals appear here once it is connected." />
       ) : null}
+
+      {exampleNote ? <Notice text={exampleNote} /> : null}
 
       {loading && session ? (
         <View style={styles.loading}>

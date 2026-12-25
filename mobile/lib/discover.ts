@@ -9,6 +9,7 @@
  */
 
 import { requireBackend } from "@/lib/backend";
+import { withExampleBills } from "@/lib/examples";
 import {
   isPermissionFailure,
   readErrorText,
@@ -47,6 +48,8 @@ export interface DiscoverRequest {
   dueDate: string | null;
   submittedAt: string | null;
   savedByMe: boolean;
+  /** True for the clearly-labelled example bills so no feed is ever empty. */
+  isExample?: boolean;
 }
 
 export interface BillDetail extends DiscoverRequest {
@@ -56,6 +59,8 @@ export interface BillDetail extends DiscoverRequest {
   billReference: string | null;
   contributorsCount: number | null;
   settledAt: string | null;
+  /** The reviewer's recorded note — the rejection reason when rejected. */
+  decisionNote: string | null;
   /** True when this request belongs to the signed-in account. */
   isMine: boolean;
 }
@@ -192,6 +197,7 @@ function toRequest(row: Row, saved: Set<string>, viewerId: string | null): Disco
     dueDate: str(row, "due_date", "deadline"),
     submittedAt: str(row, "submitted_at", "approved_at", "created_at"),
     savedByMe: id.length > 0 && saved.has(id) && ownerId !== viewerId,
+    isExample: row["is_example"] === true,
   };
 }
 
@@ -233,9 +239,13 @@ export async function loadDiscoverFeed(limit = 30): Promise<DiscoverResult> {
       return !viewerId || ownerId !== viewerId;
     });
 
-    const requests = rows
+    const real = rows
       .map((row) => toRequest(row, saved, viewerId))
       .filter((request) => request.id.length > 0 && request.remainingKobo > 0);
+
+    // A fresh install must never look empty: clearly-labelled example bills
+    // fill the gap, and real needs always come first.
+    const requests = withExampleBills(real, { minimum: 3 });
 
     return { requests, error: null, status: "ok" };
   } catch (error) {
@@ -281,9 +291,28 @@ export async function loadBillRequest(id: string): Promise<BillResult> {
     const base = toRequest(row, saved, viewerId);
     const ownerId = str(row, "user_id", "requester_id", "owner_id");
 
+    // Live funding total: the public per-bill total is refreshed by trigger on
+    // every contribution, so an open bill page can show progress moving.
+    let fundedKobo = base.fundedKobo;
+    try {
+      const totals = await db
+        .from("bill_funding_totals")
+        .select("funded_kobo")
+        .eq("bill_request_id", id)
+        .maybeSingle();
+      if (!totals.error && totals.data) {
+        const live = int(totals.data as Row, "funded_kobo");
+        if (live > fundedKobo) fundedKobo = live;
+      }
+    } catch {
+      // The row's own total stands when the live total cannot be read.
+    }
+
     return {
       request: {
         ...base,
+        fundedKobo,
+        remainingKobo: Math.max(0, base.targetKobo - fundedKobo),
         story: str(row, "story", "description", "explanation", "need_description"),
         billReference: str(row, "masked_reference", "public_reference", "bill_reference_masked"),
         contributorsCount: (() => {
@@ -291,6 +320,7 @@ export async function loadBillRequest(id: string): Promise<BillResult> {
           return count > 0 ? count : null;
         })(),
         settledAt: str(row, "settled_at"),
+        decisionNote: str(row, "decision_note", "rejection_reason"),
         isMine: viewerId !== null && ownerId === viewerId,
       },
       error: null,
@@ -422,4 +452,73 @@ export function verificationLabel(status: string): string {
     default:
       return "Reviewed by Helpr";
   }
+}
+
+/** Tables whose changes can move a bill's progress or status. */
+export type RealtimeTable = "bill_requests" | "contributions" | "bill_funding_totals";
+
+export interface RealtimeChange {
+  table: RealtimeTable;
+  /** The bill the change belongs to, when the payload carries one. */
+  billRequestId: string | null;
+}
+
+function realtimeBillId(row: Record<string, unknown> | null): string | null {
+  if (!row) return null;
+  for (const key of ["bill_request_id", "id"]) {
+    const value = row[key];
+    if (typeof value === "string" && value.length > 0) return value;
+  }
+  return null;
+}
+
+/**
+ * Live updates: watches approved bills, contributions and the public funding
+ * totals so a progress bar moves on an open screen without reopening it.
+ * Returns a function that closes the subscription. Row level security still
+ * decides which rows any subscriber receives.
+ */
+export function watchBillActivity(onChange: (change: RealtimeChange) => void): () => void {
+  let channel: ReturnType<ReturnType<typeof requireBackend>["channel"]> | null = null;
+  try {
+    const db = requireBackend();
+    const handle = (table: RealtimeTable) => (payload: unknown) => {
+      const record = (payload ?? {}) as {
+        new?: Record<string, unknown> | null;
+        old?: Record<string, unknown> | null;
+      };
+      const billRequestId =
+        realtimeBillId(record.new ?? null) ?? realtimeBillId(record.old ?? null);
+      onChange({ table, billRequestId });
+    };
+
+    channel = db
+      .channel("helpr-bill-activity")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bill_requests" },
+        handle("bill_requests"),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "contributions" },
+        handle("contributions"),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bill_funding_totals" },
+        handle("bill_funding_totals"),
+      )
+      .subscribe();
+  } catch {
+    // Live updates are an enhancement: a failed subscription never breaks a read.
+  }
+
+  return () => {
+    try {
+      if (channel) void requireBackend().removeChannel(channel);
+    } catch {
+      // Nothing to close.
+    }
+  };
 }
