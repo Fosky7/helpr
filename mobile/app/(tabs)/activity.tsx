@@ -11,7 +11,6 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Notice } from "@/components/ui/Notice";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { Screen } from "@/components/ui/Screen";
 import {
@@ -24,7 +23,7 @@ import {
 } from "@/lib/activity";
 import { tapFeedback } from "@/lib/device/haptics";
 import { APP_ROUTES, billDetailRoute } from "@/lib/links";
-import { useSession } from "@/lib/session";
+import { gatedRoute, useSession } from "@/lib/session";
 import { radius, spacing, type as typeScale, usePalette } from "@/lib/theme";
 
 export default function ActivityScreen() {
@@ -94,6 +93,38 @@ export default function ActivityScreen() {
     await load();
   }
 
+  // The "Submit a bill" entry goes to the one real bill form screen
+  // (APP_ROUTES.submitBill -> /submit-bill, mobile/app/submit-bill.tsx):
+  // signed in it opens that form in one tap (back returns here); signed out it
+  // opens sign-in first, which then returns to Activity where the same action
+  // opens the form. The destination is the existing submit-bill route — no
+  // alias screen is involved.
+  function openSubmitBill() {
+    tapFeedback();
+    router.push(gatedRoute(APP_ROUTES.submitBill, session));
+  }
+
+  // The Submit a bill action is offered in three places (the header action, the
+  // empty state and while the list is still loading); all of them call
+  // openSubmitBill so they always land on the same bill form screen.
+  const submitAction = (
+    <Pressable
+      testID="activity-submit-bill"
+      accessibilityRole="button"
+      accessibilityLabel="Submit a bill"
+      accessibilityHint="Opens the Submit a bill form."
+      onPress={openSubmitBill}
+      style={({ pressed }) => [
+        styles.submitAction,
+        { backgroundColor: palette.surface, borderColor: palette.border },
+        pressed && styles.pressed,
+      ]}
+    >
+      <Ionicons name="add-circle-outline" size={18} color={palette.primary} />
+      <Text style={[styles.submitActionText, { color: palette.primary }]}>Submit a bill</Text>
+    </Pressable>
+  );
+
   const heading = (
     <View style={styles.header}>
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
@@ -105,20 +136,12 @@ export default function ActivityScreen() {
     </View>
   );
 
-  if (!accountsAvailable) {
-    return (
-      <Screen>
-        {heading}
-        <Notice text="This app has no backend yet. Your contributions appear here once it is connected." />
-      </Screen>
-    );
-  }
-
   if (loading || sessionLoading) {
     return (
       <Screen scroll={false}>
         <ScrollView contentContainerStyle={styles.content}>
           {heading}
+          {submitAction}
           <View testID="activity-loading" style={styles.loading}>
             <ActivityIndicator color={palette.primary} />
             <Text style={[styles.loadingText, { color: palette.muted }]}>
@@ -144,6 +167,7 @@ export default function ActivityScreen() {
         }
       >
         {heading}
+        {submitAction}
         <OfflineBanner label="You are offline. Your activity may be out of date." />
 
         {signedOut ? (
@@ -177,7 +201,7 @@ export default function ActivityScreen() {
             actionLabel="Discover bills"
             onAction={() => router.push(APP_ROUTES.discover)}
             secondaryLabel="Submit a bill"
-            onSecondary={() => router.push(APP_ROUTES.bills)}
+            onSecondary={openSubmitBill}
           />
         ) : (
           <View style={styles.list}>
@@ -248,6 +272,18 @@ const styles = StyleSheet.create({
   header: { gap: spacing.xs },
   title: { fontSize: typeScale.display, fontWeight: "700" },
   intro: { fontSize: typeScale.body, lineHeight: 22 },
+  submitAction: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    marginTop: spacing.xs,
+  },
+  submitActionText: { fontSize: 14, fontWeight: "700" },
   loading: { alignItems: "center", gap: spacing.sm, paddingVertical: spacing.xl },
   loadingText: { fontSize: typeScale.body },
   list: { gap: spacing.md },

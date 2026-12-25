@@ -5,6 +5,9 @@ import { radius, spacing, usePalette } from "@/lib/theme";
 /**
  * A short message box: information by default, or an error. An error notice can
  * carry a retry action so a failed read is never a dead end.
+ *
+ * It only renders the message a caller passes in, so every screen states its
+ * real state through `@/lib/backend` instead of a shared placeholder.
  */
 export function Notice({
   text,
@@ -19,13 +22,16 @@ export function Notice({
   onAction?: () => void;
 }) {
   const palette = usePalette();
+  const message = text.trim();
+  // An empty message renders nothing instead of an empty box.
+  if (message.length === 0) return null;
   const color = tone === "error" ? palette.danger : palette.muted;
   return (
     <View
       accessibilityRole={tone === "error" ? "alert" : "text"}
       style={[styles.box, { borderColor: color, backgroundColor: palette.surface }]}
     >
-      <Text style={[styles.text, { color }]}>{text}</Text>
+      <Text style={[styles.text, { color }]}>{message}</Text>
       {actionLabel && onAction ? (
         <Pressable
           accessibilityRole="button"
