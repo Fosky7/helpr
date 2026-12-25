@@ -136,6 +136,13 @@ export default function AdminSettlementsScreen() {
     void refresh();
   }, [isAdmin, refresh]);
 
+  // Non-administrators are quietly turned back to Home rather than shown a
+  // locked-door screen here.
+  useEffect(() => {
+    if (checking || isAdmin) return;
+    router.replace("/(tabs)");
+  }, [checking, isAdmin]);
+
   const loadEvents = useCallback(async (settlementId: string) => {
     const result = await loadSettlementEvents(settlementId);
     if (!result.error) setEvents(result.events);
@@ -174,38 +181,14 @@ export default function AdminSettlementsScreen() {
 
   const visible = useMemo(() => settlements, [settlements]);
 
-  if (checking) {
+  if (checking || !isAdmin) {
     return (
       <Screen title="Settlements" back>
         <View style={styles.centered}>
           <ActivityIndicator color={palette.primary} />
-          <Text style={[styles.muted, { color: palette.muted }]}>Checking your access…</Text>
-        </View>
-      </Screen>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <Screen title="Settlements" back>
-        <View style={styles.centered}>
-          <View style={[styles.emptyCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <Ionicons name="lock-closed-outline" size={28} color={palette.muted} />
-            <Text style={[styles.emptyTitle, { color: palette.text }]}>Administrators only</Text>
-            <Text style={[styles.muted, { color: palette.muted }]}>
-              The Helpr team uses this area to pay verified bill issuers and record the transfer
-              evidence.
-            </Text>
-          </View>
-          <Notice text="Only Helpr administrators can review bill settlements." tone="error" />
-          <Button
-            label="Back to Home"
-            variant="secondary"
-            onPress={() => {
-              tapFeedback();
-              router.replace("/(tabs)");
-            }}
-          />
+          <Text style={[styles.muted, { color: palette.muted }]}>
+            {checking ? "Checking your access…" : "Turning you back…"}
+          </Text>
         </View>
       </Screen>
     );

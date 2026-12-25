@@ -96,12 +96,19 @@ interface VerifyPaymentResponse {
   message: string | null;
 }
 
-const OPEN_ATTEMPT_STATUSES = ["initialized", "pending", "abandoned"];
+// Only statuses the database really knows. Asking for a status that does not
+// exist makes the whole lookup fail, which showed a red payment notice even
+// when nothing was pending.
+const OPEN_ATTEMPT_STATUSES = ["initialized", "pending"];
+
+const PAYMENT_CHECK_FAILED =
+  "We could not check whether you have a pending payment. This is a connection problem, not a payment problem. Tap Try again.";
 
 /**
  * Reads the donor's newest open payment attempt so a checkout that was
  * abandoned is visible here instead of silently staying pending. Read-only:
- * the server still decides whether a payment is really paid.
+ * the server still decides whether a payment is really paid. Returns no error
+ * when there is simply nothing pending.
  */
 async function loadPendingPayment(): Promise<PendingPaymentResult> {
   try {
@@ -113,7 +120,7 @@ async function loadPendingPayment(): Promise<PendingPaymentResult> {
       .order("created_at", { ascending: false })
       .limit(1);
     if (error) {
-      return { payment: null, error: "Your pending payment could not be checked right now." };
+      return { payment: null, error: PAYMENT_CHECK_FAILED };
     }
     const row = (Array.isArray(data) ? data[0] : data) as
       | {
@@ -136,7 +143,7 @@ async function loadPendingPayment(): Promise<PendingPaymentResult> {
       error: null,
     };
   } catch {
-    return { payment: null, error: "Your pending payment could not be checked right now." };
+    return { payment: null, error: PAYMENT_CHECK_FAILED };
   }
 }
 
@@ -159,6 +166,7 @@ export default function SettingsScreen() {
   const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [checkingPayment, setCheckingPayment] = useState(false);
+  const [retryingPaymentCheck, setRetryingPaymentCheck] = useState(false);
 
   const load = useCallback(async () => {
     const [profileResult, settingsResult, paymentResult] = await Promise.all([
@@ -186,6 +194,7 @@ export default function SettingsScreen() {
       setPreferences(null);
       setPendingPayment(null);
       setPaymentError(null);
+      setRetryingPaymentCheck(false);
       setError(null);
       setLoading(false);
       return;
@@ -251,6 +260,16 @@ export default function SettingsScreen() {
     }
     setPhoneConnected(true);
     setNotice({ text: "This phone will now receive Helpr notifications.", tone: "info" });
+  }
+
+  async function retryPendingPaymentCheck() {
+    if (retryingPaymentCheck) return;
+    setRetryingPaymentCheck(true);
+    const result = await loadPendingPayment();
+    setPendingPayment(result.payment);
+    setPaymentError(result.error);
+    setRetryingPaymentCheck(false);
+    resultFeedback(!result.error);
   }
 
   async function refreshPendingPayment() {
@@ -348,7 +367,16 @@ export default function SettingsScreen() {
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>Payment status</Text>
               {paymentError ? (
-                <Notice text={paymentError} tone="error" />
+                <>
+                  <Notice text={paymentError} tone="error" />
+                  <Button
+                    label="Try again"
+                    variant="secondary"
+                    busy={retryingPaymentCheck}
+                    disabled={retryingPaymentCheck || busy !== null}
+                    onPress={() => void retryPendingPaymentCheck()}
+                  />
+                </>
               ) : pendingPayment ? (
                 <>
                   <Text style={[styles.hint, { color: palette.muted }]}>
