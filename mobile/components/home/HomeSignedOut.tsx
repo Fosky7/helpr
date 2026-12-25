@@ -11,15 +11,23 @@ interface HomeSignedOutProps {
   onJoin: () => void;
   onBrowse: () => void;
   onOpenBill: (id: string) => void;
+  /** Opens the real bill request form (or sign-in first when signed out). */
+  onSubmitBill: () => void;
 }
 
-/** Signed-out Home: a short invitation to join, plus bills that still need help. */
+/**
+ * Signed-out Home: a short invitation to join, plus bills that still need help.
+ * The Submit a bill action goes straight to the real form (or sign-in first)
+ * through `onSubmitBill`. The shared check in `@/lib/backend` decides the
+ * connection state, so no extra connection wording is rendered here.
+ */
 export function HomeSignedOut({
   needsHelp,
   loading,
   onJoin,
   onBrowse,
   onOpenBill,
+  onSubmitBill,
 }: HomeSignedOutProps) {
   const palette = usePalette();
 
@@ -34,6 +42,25 @@ export function HomeSignedOut({
         secondaryLabel="Browse all bills"
         onSecondary={onBrowse}
       />
+
+      <Pressable
+        testID="home-signed-out-submit-bill"
+        accessibilityRole="button"
+        accessibilityLabel="Submit a bill"
+        accessibilityHint="Opens the Submit a bill form."
+        onPress={onSubmitBill}
+        style={({ pressed }) => [
+          styles.submitAction,
+          {
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            opacity: pressed ? 0.85 : 1,
+          },
+        ]}
+      >
+        <Ionicons name="add-circle-outline" size={18} color={palette.primary} />
+        <Text style={[styles.submitActionText, { color: palette.primary }]}>Submit a bill</Text>
+      </Pressable>
 
       <Text style={[styles.sectionTitle, { color: palette.text }]}>Bills that still need help</Text>
 
@@ -134,4 +161,15 @@ const styles = StyleSheet.create({
   remaining: { fontSize: typeScale.small, fontWeight: "700" },
   openRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   openText: { fontSize: typeScale.small, fontWeight: "700" },
+  submitAction: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+  },
+  submitActionText: { fontSize: 14, fontWeight: "700" },
 });

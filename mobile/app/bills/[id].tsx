@@ -106,12 +106,7 @@ export default function BillDetailScreen() {
   );
 
   if (!accountsAvailable) {
-    return (
-      <Screen>
-        {backRow}
-        <Notice text="This app has no backend yet. Bill details appear here once it is connected." />
-      </Screen>
-    );
+    return <Screen>{backRow}</Screen>;
   }
 
   if (loading) {

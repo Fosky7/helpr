@@ -19,6 +19,11 @@ export const GIVEN_STATUSES: ContributionStatus[] = [
   "settled",
 ];
 
+/**
+ * Home's helpers shape rows only; the connection state and its copy come from
+ * `@/lib/backend`, so no placeholder connection message lives here.
+ */
+
 /** Good morning / afternoon / evening for a 24-hour clock hour. */
 export function greetingForHour(hour: number): string {
   if (hour < 12) return "Good morning";
