@@ -1,8 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import type { Session } from "@supabase/supabase-js";
-import { backend, hasBackend, requireBackend } from "@/lib/backend";
+import { backend, isAppConnected, requireBackend } from "@/lib/backend";
+import { APP_ROUTES } from "@/lib/links";
 import { isAdminRole, loadMyRole } from "@/lib/profile";
+
+/**
+ * The one gated navigation rule for account-only screens: a signed-in person
+ * goes straight to the screen, a signed-out visitor goes to sign in first.
+ * Screens use this instead of deciding on their own or bouncing through an
+ * alias route, so one tap always lands on the right destination.
+ */
+export function gatedRoute(target: string, session: Session | null): string {
+  return session ? target : APP_ROUTES.auth;
+}
 
 interface SessionValue {
   session: Session | null;
@@ -32,13 +43,21 @@ interface SessionValue {
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  // One shared connection answer for the whole provider, read once so every
+  // screen in the tree agrees with the shared backend client.
+  const [connected] = useState(() => isAppConnected());
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(hasBackend);
+  const [loading, setLoading] = useState(connected);
   const [role, setRole] = useState<string | null>(null);
   const [roleLoading, setRoleLoading] = useState(false);
 
   useEffect(() => {
-    if (!backend) return;
+    if (!backend) {
+      // No shared client at all: the loader must settle immediately as signed
+      // out, otherwise every gated screen would spin forever.
+      setLoading(false);
+      return;
+    }
     let active = true;
     backend.auth
       .getSession()
@@ -100,7 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SessionValue>(() => ({
     session,
     loading,
-    accountsAvailable: hasBackend,
+    accountsAvailable: connected,
     role,
     isAdmin: isAdminRole(role),
     roleLoading,
@@ -141,7 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { error } = await requireBackend().auth.updateUser({ password });
       return error ? error.message : null;
     },
-  }), [session, loading, role, roleLoading]);
+  }), [connected, session, loading, role, roleLoading]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
+import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { Screen } from "@/components/ui/Screen";
 import { TextField } from "@/components/ui/TextField";
 import {
@@ -18,7 +19,7 @@ import {
   CATEGORY_LABELS,
   type BillCategory,
 } from "@/lib/discover";
-import { billDetailRoute } from "@/lib/links";
+import { APP_ROUTES, billDetailRoute } from "@/lib/links";
 import { parseNairaToKobo } from "@/lib/money";
 import { submitBillRequest } from "@/lib/requests";
 import { useSession } from "@/lib/session";
@@ -42,7 +43,7 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export default function SubmitBillScreen() {
   const palette = usePalette();
   const router = useRouter();
-  const { session, loading, accountsAvailable } = useSession();
+  const { session, loading } = useSession();
 
   const [category, setCategory] = useState<BillCategory>("electricity");
   const [issuerName, setIssuerName] = useState("");
@@ -57,18 +58,14 @@ export default function SubmitBillScreen() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!accountsAvailable) {
-    return (
-      <Screen title="Submit a bill" back>
-        <Notice text="This app has no backend yet. Bill submission opens here once it is connected." />
-      </Screen>
-    );
-  }
-
+  // While the saved session is still being read, show the form's own frame and
+  // its submitting state only as a brief note — never a placeholder screen — so
+  // a signed-in person never sees an empty page in place of the bill form.
   if (loading) {
     return (
       <Screen title="Submit a bill" back>
-        <View style={styles.loading}>
+        <OfflineBanner label="You are offline. The form still works, but sending your bill needs a connection." />
+        <View testID="submit-bill-loading" style={styles.loading}>
           <ActivityIndicator color={palette.primary} />
           <Text style={[styles.loadingText, { color: palette.muted }]}>Checking your account…</Text>
         </View>
@@ -76,8 +73,11 @@ export default function SubmitBillScreen() {
     );
   }
 
-  // Submitting a bill belongs to an account, so a signed-out visitor signs in first.
-  if (!session) return <Redirect href="/auth" />;
+  // Submitting a bill belongs to an account, so a signed-out visitor signs in
+  // first. A signed-in person goes straight to the real form below. This screen
+  // is pushed from Activity (or from the `/submit` alias), so the shared
+  // header's back action returns to Activity.
+  if (!session) return <Redirect href={APP_ROUTES.auth} />;
 
   function validate(): { nextErrors: FormErrors; amountKobo: number | null } {
     const nextErrors: FormErrors = {};
@@ -146,10 +146,11 @@ export default function SubmitBillScreen() {
 
   return (
     <Screen title="Submit a bill" back>
+      <OfflineBanner label="You are offline. The form still works, but sending your bill needs a connection." />
       <Notice text="Helpr reviews every bill before it appears in Discover. Your proof files stay private to your account and the review team." />
 
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: palette.text }]}>What is this bill for?</Text>
+      <View testID="submit-bill-form" style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: palette.text }]}>Bill category</Text>
         <View style={styles.chipRow}>
           {BILL_CATEGORIES.map((option) => {
             const selected = option === category;

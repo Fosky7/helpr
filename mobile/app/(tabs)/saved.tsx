@@ -92,12 +92,7 @@ export default function SavedScreen() {
   );
 
   if (!accountsAvailable) {
-    return (
-      <Screen>
-        {header}
-        <Notice text="This app has no backend yet. Saved requests appear here once it is connected." />
-      </Screen>
-    );
+    return <Screen>{header}</Screen>;
   }
 
   if (!session) {

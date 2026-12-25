@@ -12,9 +12,10 @@ import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { Screen } from "@/components/ui/Screen";
 import { tapFeedback } from "@/lib/device/haptics";
 import { isExampleBillId } from "@/lib/examples";
+import { APP_ROUTES } from "@/lib/links";
 import { formatNaira } from "@/lib/money";
-import { useSession } from "@/lib/session";
-import { spacing, type as typeScale, usePalette } from "@/lib/theme";
+import { gatedRoute, useSession } from "@/lib/session";
+import { radius, spacing, type as typeScale, usePalette } from "@/lib/theme";
 
 /**
  * The Home tab: the first destination in the bar. Signed in, it greets the
@@ -95,6 +96,13 @@ export default function HomeScreen() {
     router.push(`/bills/${id}`);
   }
 
+  // One shared gated navigation to the real bill form: signed in it opens the
+  // form directly, signed out it opens sign-in first.
+  function openSubmitBill() {
+    tapFeedback();
+    router.push(gatedRoute(APP_ROUTES.submitBill, session));
+  }
+
   return (
     <Screen>
       <OfflineBanner label="You are offline. Your totals may be out of date." />
@@ -109,10 +117,6 @@ export default function HomeScreen() {
         }}
       />
 
-      {!accountsAvailable ? (
-        <Notice text="This app has no backend yet. Sign-in and totals appear here once it is connected." />
-      ) : null}
-
       {exampleNote ? <Notice text={exampleNote} /> : null}
 
       {loading && session ? (
@@ -125,6 +129,23 @@ export default function HomeScreen() {
       ) : null}
 
       {error ? <Notice text={error} tone="error" /> : null}
+
+      {session ? (
+        <Pressable
+          testID="home-submit-bill"
+          accessibilityRole="button"
+          accessibilityLabel="Submit a bill"
+          accessibilityHint="Opens the Submit a bill form."
+          onPress={openSubmitBill}
+          style={({ pressed }) => [
+            styles.submitAction,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[styles.submitActionText, { color: palette.primary }]}>Submit a bill</Text>
+        </Pressable>
+      ) : null}
 
       {session ? (
         <>
@@ -177,6 +198,7 @@ export default function HomeScreen() {
             router.push("/discover");
           }}
           onOpenBill={openBill}
+          onSubmitBill={openSubmitBill}
         />
       )}
     </Screen>
@@ -190,4 +212,13 @@ const styles = StyleSheet.create({
   followedHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   followedTitle: { fontSize: typeScale.heading, fontWeight: "700" },
   seeAll: { fontSize: typeScale.small, fontWeight: "700" },
+  submitAction: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+  },
+  submitActionText: { fontSize: 14, fontWeight: "700" },
+  pressed: { opacity: 0.75 },
 });

@@ -228,6 +228,7 @@ export async function loadDiscoverFeed(limit = 30): Promise<DiscoverResult> {
       .limit(limit);
 
     if (error) {
+      // A failed read keeps its real error: no placeholder notice replaces it.
       reportFailure(error);
       return { requests: [], error: messageOf(error), status: "error" };
     }

@@ -158,7 +158,7 @@ export default function VerifyScreen() {
       <OfflineBanner label="You are offline. Your identity check will load once you reconnect." />
 
       {!accountsAvailable ? (
-        <Notice text="This app has no accounts yet. Verification appears here once this app is connected to a backend." />
+        <Notice text="Accounts are not available on this app yet." />
       ) : !session ? (
         <EmptyState
           icon="shield-checkmark-outline"

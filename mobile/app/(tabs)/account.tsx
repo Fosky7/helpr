@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Screen } from "@/components/ui/Screen";
+import { CONNECTION_STATUS_LABEL, connectionStatusText } from "@/lib/backend";
 import { APP_ROUTES, legalRoute } from "@/lib/links";
 import { tapFeedback } from "@/lib/device/haptics";
 import {
@@ -104,9 +105,11 @@ export default function AccountScreen() {
   return (
     <Screen>
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>Account</Text>
-      {!accountsAvailable ? (
-        <Notice text="This app has no accounts yet. They appear here once this app is connected to a backend." />
-      ) : loading ? (
+      <View style={[styles.statusCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <Text style={[styles.statusLabel, { color: palette.muted }]}>{CONNECTION_STATUS_LABEL}</Text>
+        <Text style={[styles.statusValue, { color: palette.text }]}>{connectionStatusText()}</Text>
+      </View>
+      {loading ? (
         <Notice text="Checking your session…" />
       ) : session ? (
         <>
@@ -161,6 +164,14 @@ export default function AccountScreen() {
 const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700" },
   body: { fontSize: 16, lineHeight: 23 },
+  statusCard: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    gap: 2,
+  },
+  statusLabel: { fontSize: 12, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase" },
+  statusValue: { fontSize: 14, lineHeight: 20 },
   identityCard: {
     borderWidth: 1,
     borderRadius: radius.lg,

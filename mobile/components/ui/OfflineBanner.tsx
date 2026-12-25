@@ -12,7 +12,9 @@ export function OfflineBanner({ label }: { label?: string }) {
   const palette = usePalette();
   const [checking, setChecking] = useState(false);
   // Only a confirmed loss of connectivity shows the banner. A refused read
-  // (permission or database error) never counts as being offline.
+  // (permission or database error) never counts as being offline, and a missing
+  // or unreachable backend configuration is never reported here — this banner
+  // is strictly about the phone's network.
   const offline = useIsOffline();
 
   if (!offline) return null;

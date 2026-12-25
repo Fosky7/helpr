@@ -333,7 +333,7 @@ export default function SettingsScreen() {
       <OfflineBanner label="You are offline. Changes need a connection before they can be saved." />
 
       {!accountsAvailable ? (
-        <Notice text="This app has no accounts yet. Settings appear here once this app is connected to a backend." />
+        <Notice text="Accounts are not available on this app yet." />
       ) : sessionLoading ? (
         <Notice text="Checking your session…" />
       ) : !session ? (
